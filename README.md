@@ -1,1 +1,12 @@
-# waqqad
+# WAQQAD | وقّاد
+
+Smart Fire Detection & Response Systems — an interactive 3D website for WAQQAD, a Saudi fire-detection project with a fixed-wing surveillance drone and a Smart Tower.
+
+- English and Arabic (العربية), right to left in Arabic
+- 3D one-line-art drone and tower, thermal vision simulation, PROTECT and VIOLATION scenario films
+- Single self-contained file: `index.html` (three.js and fonts are embedded, works offline)
+- Logo files in `logo/`
+
+All simulations, readings, reports and alerts on the site are demonstrations generated in the browser; nothing is connected to a real camera or authority.
+
+Created by Ghalib Mishal Al-Harbi. Made in Saudi Arabia.
