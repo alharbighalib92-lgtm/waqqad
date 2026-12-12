@@ -803,6 +803,7 @@ var hosted=(location.protocol==='https:'||location.hostname==='localhost')&&!/cl
 if(hosted){var m=document.createElement('link');m.rel='manifest';m.href='manifest.webmanifest';document.head.appendChild(m);
  var ap=document.createElement('link');ap.rel='apple-touch-icon';ap.href='icons/apple-touch-icon.png';document.head.appendChild(ap);var tc=document.createElement('meta');tc.name='theme-color';tc.content='#172B22';document.head.appendChild(tc);
  if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
+var dlNS=null;try{if(window.claude&&claude.use)claude.use('downloads').then(function(n){dlNS=n}).catch(function(){})}catch(e){}
 var deferred=null,standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 function say(t){note.textContent=t}
 function installed(){ib.disabled=true;ib.querySelector('span').textContent=T('Installed','تم التثبيت');say(T('WAQQAD is installed. Open it from your desktop, Start menu or Dock.','تم تثبيت وقّاد. افتحه من سطح المكتب أو قائمة ابدأ أو شريط التطبيقات.'))}
@@ -817,6 +818,10 @@ ib.addEventListener('click',function(){
  else if(/Chrome|Chromium|Edg/.test(ua))say(T('Click the install icon at the right end of the address bar, or open the browser menu and choose “Install WAQQAD”.','اضغط أيقونة التثبيت في نهاية شريط العنوان، أو افتح قائمة المتصفح واختر «تثبيت WAQQAD».'));
  else say(T('Open this site in Chrome or Edge, then click the install icon at the right end of the address bar.','افتح الموقع في Chrome أو Edge، ثم اضغط أيقونة التثبيت في نهاية شريط العنوان.'))});
 fb.addEventListener('click',function(){
+ if(dlNS){fb.disabled=true;say(T('Preparing download…','جارٍ تجهيز التنزيل…'));
+  fetch('WAQQAD.html').then(function(r){if(!r.ok)throw {code:'unavailable'};return r.blob()}).then(function(b){return dlNS.save({filename:'WAQQAD.html',data:b})}).then(function(){
+   say(T('Downloaded WAQQAD.html. Double-click it to open WAQQAD, even without internet.','تم تنزيل WAQQAD.html. انقر عليه مرتين لفتح وقّاد، حتى دون إنترنت.'))
+  }).catch(function(e){var c=e&&e.code;say(c==='declined'?T('Download cancelled.','تم إلغاء التنزيل.'):c==='rate_limited'?T('A download is already waiting for your answer.','هناك تنزيل بانتظار موافقتك.'):c==='host_unavailable'?T('This app cannot save files. Open WAQQAD in a browser on a computer to download it.','لا يمكن لهذا التطبيق حفظ الملفات. افتح وقّاد في متصفح على جهاز كمبيوتر لتنزيله.'):T('The download could not start here. Open WAQQAD from its website and try again.','تعذّر بدء التنزيل هنا. افتح وقّاد من موقعه وحاول مرة أخرى.'))}).then(function(){fb.disabled=false});return}
  var url=location.href.split('#')[0].split('?')[0];fb.disabled=true;say(T('Preparing download…','جارٍ تجهيز التنزيل…'));
  fetch(url,{cache:'no-cache'}).then(function(r){if(!r.ok)throw 0;return r.blob()}).then(function(b){
   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b],{type:'text/html'}));a.download='WAQQAD.html';document.body.appendChild(a);a.click();
