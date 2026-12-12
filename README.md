@@ -10,4 +10,4 @@ Smart Fire Detection & Response Systems — an interactive 3D website for WAQQAD
 
 All simulations, readings, reports and alerts on the site are demonstrations generated in the browser; nothing is connected to a real camera or authority.
 
-Created by Ghalib Meshal Al-harbi. Developed by Omar Al-Otaibi (عمر العتيبي) and Abdullah Al-Ghamdi (عبدالله الغامدي). Made in Saudi Arabia.
+Created by Ghalib Meshal Al-harbi. Team: Omar Al-Otaibi (عمر العتيبي) and Abdullah Al-Ghamdi (عبدالله الغامدي). Made in Saudi Arabia.
