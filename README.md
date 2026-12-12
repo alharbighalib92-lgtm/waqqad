@@ -6,6 +6,7 @@ Smart Fire Detection & Response Systems — an interactive 3D website for WAQQAD
 - 3D one-line-art drone and tower, thermal vision simulation, PROTECT and VIOLATION scenario films
 - Single self-contained file: `index.html` (three.js and fonts are embedded, works offline)
 - Logo files in `logo/`
+- Download section: install WAQQAD as a desktop app (Chrome / Edge / Safari, via `manifest.webmanifest`, `sw.js` and `icons/`) or download the whole site as one offline file
 
 All simulations, readings, reports and alerts on the site are demonstrations generated in the browser; nothing is connected to a real camera or authority.
 
