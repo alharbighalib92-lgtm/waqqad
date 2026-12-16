@@ -5,7 +5,8 @@ import rateLimit from '@fastify/rate-limit';
 import jwt from '@fastify/jwt';
 import { AppError, UpstreamError } from './lib/errors.js';
 import { registerAuth } from './lib/auth.js';
-import { createMoyasarClient } from './integrations/moyasar.js';
+import { createTapProvider } from './integrations/providers/tap.js';
+import { createMoyasarProvider } from './integrations/providers/moyasar.js';
 import { createBodygramClient } from './integrations/bodygram.js';
 import { createPaymentService } from './modules/payments/service.js';
 import { paymentRoutes } from './modules/payments/routes.js';
@@ -18,7 +19,7 @@ export async function buildApp({ config, db, fetchImpl = fetch, logger = true })
     logger: logger && {
       level: config.NODE_ENV === 'production' ? 'info' : 'debug',
       // Never write credentials, tokens or photos to logs.
-      redact: ['req.headers.authorization', 'req.headers.cookie', 'body.secret_token', 'body.front_photo', 'body.right_photo'],
+      redact: ['req.headers.authorization', 'req.headers.cookie', 'body.secret_token', 'body.apple_pay_token', 'body.front_photo', 'body.right_photo'],
     },
     trustProxy: config.TRUST_PROXY,
     bodyLimit: 1024 * 1024,
@@ -36,12 +37,9 @@ export async function buildApp({ config, db, fetchImpl = fetch, logger = true })
   });
   registerAuth(app, { db });
 
-  const moyasar = createMoyasarClient({
-    apiUrl: config.MOYASAR_API_URL,
-    secretKey: config.MOYASAR_SECRET_KEY,
-    publishableKey: config.MOYASAR_PUBLISHABLE_KEY,
-    fetchImpl,
-  });
+  const provider = config.PAYMENT_PROVIDER === 'tap'
+    ? createTapProvider({ config, fetchImpl })
+    : createMoyasarProvider({ config, fetchImpl });
   const bodygram = createBodygramClient({
     apiUrl: config.BODYGRAM_API_URL,
     scannerUrl: config.BODYGRAM_SCANNER_URL,
@@ -49,7 +47,7 @@ export async function buildApp({ config, db, fetchImpl = fetch, logger = true })
     apiKey: config.BODYGRAM_API_KEY,
     fetchImpl,
   });
-  const payments = createPaymentService({ db, moyasar, config, log: app.log });
+  const payments = createPaymentService({ db, provider, config, log: app.log });
   app.decorate('payments', payments);
 
   app.setErrorHandler((err, req, reply) => {
@@ -74,7 +72,7 @@ export async function buildApp({ config, db, fetchImpl = fetch, logger = true })
   });
 
   await app.register(async (scope) => orderRoutes(scope, { db, config }));
-  await app.register(async (scope) => paymentRoutes(scope, { payments, moyasar, db, config }));
+  await app.register(async (scope) => paymentRoutes(scope, { payments, provider, db, config }));
   await app.register(async (scope) => measurementRoutes(scope, { db, bodygram, config }));
 
   app.addHook('onClose', async () => {

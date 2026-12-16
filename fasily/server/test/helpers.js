@@ -1,6 +1,7 @@
-// Test harness: a real PostgreSQL database plus in-memory fakes of the Moyasar and
+// Test harness: a real PostgreSQL database plus in-memory fakes of the Tap, Moyasar and
 // Bodygram APIs that answer with the response shapes from their documentation.
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { tapHashString } from '../src/integrations/tap.js';
 import { createSigner } from 'fast-jwt';
 import { loadConfig } from '../src/config.js';
 import { createPool } from '../src/db/pool.js';
@@ -13,6 +14,9 @@ export const ENV = {
   APP_RETURN_URL: 'https://app.fasily.test/payment-result',
   DATABASE_URL: process.env.TEST_DATABASE_URL || 'postgres://fasily:fasily@localhost:5432/fasily_test',
   JWT_SECRET: 'test-secret-test-secret-test-secret-123',
+  PAYMENT_PROVIDER: 'tap',
+  TAP_SECRET_KEY: 'sk_test_fakeTapSecret',
+  TAP_PUBLIC_KEY: 'pk_test_fakeTapPublic',
   MOYASAR_SECRET_KEY: 'sk_test_secret',
   MOYASAR_PUBLISHABLE_KEY: 'pk_test_publishable',
   MOYASAR_WEBHOOK_SECRET: 'webhook-secret-1234567890',
@@ -114,6 +118,90 @@ export function createFakeMoyasar() {
   return { state, handle, fulfil, paymentFrom };
 }
 
+// Fake Tap API (https://api.tap.company/v2): charges, refunds and Apple Pay tokens.
+export function createFakeTap() {
+  const state = { charges: new Map(), refunds: new Map(), tokens: [], calls: [], idempotent: new Map(), refundFails: false };
+  const tid = (prefix) => `${prefix}_TS${randomBytes(9).toString('hex')}`;
+
+  const charge = (body) => {
+    const direct = body.source.id.startsWith('tok_');
+    const c = {
+      id: tid('chg'),
+      object: 'charge',
+      live_mode: false,
+      status: direct ? 'CAPTURED' : 'INITIATED',
+      amount: body.amount,
+      currency: body.currency,
+      description: body.description,
+      metadata: body.metadata,
+      reference: { ...body.reference, gateway: '', payment: '' },
+      transaction: { created: String(Date.now()), url: direct ? undefined : 'https://checkout.payments.tap.company/?mode=page&token=abc' },
+      response: { code: direct ? '000' : '100', message: direct ? 'Captured' : 'Initiated' },
+      source: { id: body.source.id, payment_method: direct ? 'APPLE_PAY' : undefined },
+      customer: body.customer,
+      post: body.post,
+      redirect: body.redirect,
+    };
+    state.charges.set(c.id, c);
+    return c;
+  };
+
+  // Simulates the customer finishing the hosted page.
+  const complete = (chargeId, { status = 'CAPTURED', method = 'MADA', amount } = {}) => {
+    const c = state.charges.get(chargeId);
+    c.status = status;
+    if (amount !== undefined) c.amount = amount;
+    c.source.payment_method = method;
+    c.card = { brand: method === 'MADA' ? 'MADA' : 'VISA', last_four: '1111' };
+    c.reference.payment = String(Date.now());
+    c.response = { code: status === 'CAPTURED' ? '000' : '507', message: status === 'CAPTURED' ? 'Captured' : 'Declined' };
+    return c;
+  };
+
+  const sign = (obj, key = ENV.TAP_SECRET_KEY) => tapHashString(obj, key);
+
+  const handle = async (url, init) => {
+    const path = url.pathname.replace(/^\/v2/, '');
+    const method = init.method || 'GET';
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    state.calls.push({ method, path, body });
+    if (init.headers?.Authorization !== `Bearer ${ENV.TAP_SECRET_KEY}`) {
+      return json(401, { errors: [{ code: '2104', description: 'Invalid API Key' }] });
+    }
+    if (method === 'POST' && path === '/charges') {
+      const key = body.reference?.idempotent;
+      if (key && state.idempotent.has(key)) return json(200, state.charges.get(state.idempotent.get(key)));
+      if (!body.amount || !body.currency || !body.customer?.first_name || !body.source?.id || !body.redirect?.url) {
+        return json(400, { errors: [{ code: '1108', description: 'Missing required fields' }] });
+      }
+      const c = charge(body);
+      if (key) state.idempotent.set(key, c.id);
+      return json(200, c);
+    }
+    let m = path.match(/^\/charges\/([^/]+)$/);
+    if (m && method === 'GET') {
+      const c = state.charges.get(decodeURIComponent(m[1]));
+      return c ? json(200, c) : json(404, { errors: [{ code: '1141', description: 'Charge not found' }] });
+    }
+    if (method === 'POST' && path === '/refunds') {
+      const c = state.charges.get(body.charge_id);
+      if (!c || c.status !== 'CAPTURED') return json(400, { errors: [{ code: '2201', description: 'Charge not refundable' }] });
+      if (state.refundFails) return json(400, { errors: [{ code: '2202', description: 'Refund declined' }] });
+      const r = { id: tid('re'), object: 'refund', live_mode: false, status: 'REFUNDED', charge_id: c.id, amount: body.amount, currency: body.currency, reason: body.reason, reference: { ...body.reference, gateway: '', payment: '' }, transaction: { created: String(Date.now()) } };
+      state.refunds.set(r.id, r);
+      return json(200, r);
+    }
+    if (method === 'POST' && path === '/tokens') {
+      state.tokens.push(body);
+      if (body.type !== 'applepay' || !body.token_data?.data) return json(400, { errors: [{ code: '1126', description: 'Invalid token' }] });
+      return json(200, { id: tid('tok'), object: 'token', type: 'CARD', card: { brand: 'MADA', last_four: '4242' } });
+    }
+    return json(404, { errors: [{ code: '404', description: 'Not found' }] });
+  };
+
+  return { state, handle, complete, sign };
+}
+
 export function createFakeBodygram() {
   const state = { scans: new Map(), tokens: [], calls: [], deleted: [], nextStatus: 'success' };
   const measurements = [
@@ -194,9 +282,11 @@ export async function setup({ env = {} } = {}) {
   await migrate(db);
 
   const moyasar = createFakeMoyasar();
+  const tap = createFakeTap();
   const bodygram = createFakeBodygram();
   const fetchImpl = async (input, init = {}) => {
     const url = new URL(String(input));
+    if (url.hostname === 'api.tap.company') return tap.handle(url, init);
     if (url.hostname === 'api.moyasar.com') return moyasar.handle(url, init);
     if (url.hostname === 'platform.bodygram.com') return bodygram.handle(url, init);
     throw new Error(`Unexpected outbound request to ${url.hostname}`);
@@ -237,5 +327,5 @@ export async function setup({ env = {} } = {}) {
     await db.end();
   }
 
-  return { app, db, config, moyasar, bodygram, createUser, createStore, createOrder, teardown };
+  return { app, db, config, moyasar, tap, bodygram, createUser, createStore, createOrder, teardown };
 }

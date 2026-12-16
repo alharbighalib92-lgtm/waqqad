@@ -19,6 +19,18 @@ async function api(apiBase, accessToken, path, body) {
   return data;
 }
 
+// Tap (default provider): the server creates the charge; the browser goes to Tap's hosted
+// page (mada, Visa/Mastercard, Apple Pay, STC Pay) and comes back through
+// /v1/payments/callback to your APP_RETURN_URL. Read the result there with readPaymentResult().
+export async function startTapCheckout({ apiBase, accessToken, orderId, source }) {
+  const session = await api(apiBase, accessToken, `/v1/orders/${orderId}/checkout`, source ? { source } : undefined);
+  if (session.status === 'paid') return session;
+  if (!session.redirect_url) throw new Error(session.failure_message || 'Payment could not be started');
+  window.location.assign(session.redirect_url);
+  return session;
+}
+
+// Moyasar provider: embedded payment form.
 /**
  * Renders the Moyasar payment form for one order inside `element`.
  * @param {object} o
@@ -58,7 +70,7 @@ export async function mountCheckout({ apiBase, accessToken, orderId, element, la
     // then go through 3-D Secure and come back via the server callback).
     on_completed: async (payment) => {
       try {
-        const r = await api(apiBase, accessToken, `/v1/payments/${session.payment_id}/confirm`, { moyasar_payment_id: payment.id });
+        const r = await api(apiBase, accessToken, `/v1/payments/${session.payment_id}/confirm`, { provider_payment_id: payment.id });
         if (r.payment.status === 'paid' || r.payment.status === 'captured') onPaid?.(r);
         else if (r.payment.status === 'failed') onFailed?.(r.payment.failure_message || 'Payment failed');
       } catch (err) {

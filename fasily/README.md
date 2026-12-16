@@ -21,6 +21,21 @@ Backend for the FASILY platform: **real payments through Moyasar** (mada, Visa, 
 
 ---
 
+## Payment provider: Tap (default) or Moyasar
+
+`PAYMENT_PROVIDER=tap` (default) uses **Tap Payments**; `PAYMENT_PROVIDER=moyasar` switches to Moyasar. Both run through the same API, database and ledger.
+
+**Tap flow:**
+- `POST /v1/orders/:id/checkout` creates a Tap charge with the amount from the database and returns `redirect_url`. Tap's hosted page shows mada, Visa/Mastercard, Apple Pay and STC Pay, whichever are enabled on your Tap account. To show only one method, send `{ "source": "src_sa.mada" | "src_sa.stcpay" | "src_card" }`.
+- Native iOS Apple Pay: send `{ "apple_pay_token": <PKPayment.token.paymentData> }`. The server exchanges it with Tap and charges it immediately. Register your Apple Pay merchant CSR/certificate through Tap first.
+- Tap returns the customer to `/v1/payments/callback?tap_id=chg_...`. The server reads the charge from Tap, then redirects to `APP_RETURN_URL`.
+- Webhooks arrive at `/v1/webhooks/tap` and are verified with the `hashstring` HMAC.
+- Refunds use `POST /v1/admin/payments/:id/refund`. Tap does not support void: captured payments are refunded instead.
+
+**Keys:** `TAP_SECRET_KEY` / `TAP_PUBLIC_KEY` come only from your server's secret store. Never put them in code, in the app or in git. Use `sk_test_` until go-live.
+
+> الدفع عبر Tap: الخادم ينشئ عملية الدفع بالمبلغ من قاعدة البيانات، والعميل يدفع في صفحة Tap (مدى، فيزا/ماستركارد، Apple Pay، STC Pay)، ثم يتحقق الخادم من Tap قبل اعتماد الطلب. المفاتيح السرية لا توضع في الكود أبداً.
+
 ## Quick start (development)
 
 ```bash

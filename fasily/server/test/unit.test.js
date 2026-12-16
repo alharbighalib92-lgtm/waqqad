@@ -6,13 +6,16 @@ import { safeEqual } from '../src/modules/payments/service.js';
 import { ENV } from './helpers.js';
 
 test('config rejects swapped or missing keys and insecure production URLs', () => {
-  assert.throws(() => loadConfig({ ...ENV, MOYASAR_SECRET_KEY: 'pk_test_x' }), /MOYASAR_SECRET_KEY/);
+  assert.throws(() => loadConfig({ ...ENV, TAP_SECRET_KEY: 'pk_test_x' }), /TAP_SECRET_KEY/);
+  assert.throws(() => loadConfig({ ...ENV, TAP_SECRET_KEY: undefined }), /TAP_SECRET_KEY: required when PAYMENT_PROVIDER=tap/);
+  assert.throws(() => loadConfig({ ...ENV, PAYMENT_PROVIDER: 'moyasar', MOYASAR_SECRET_KEY: 'pk_test_x' }), /MOYASAR_SECRET_KEY/);
+  assert.throws(() => loadConfig({ ...ENV, PAYMENT_PROVIDER: 'moyasar', MOYASAR_WEBHOOK_SECRET: undefined }), /MOYASAR_WEBHOOK_SECRET: required/);
   assert.throws(() => loadConfig({ ...ENV, BODYGRAM_API_KEY: '' }), /BODYGRAM_API_KEY/);
   assert.throws(() => loadConfig({ ...ENV, NODE_ENV: 'production', PUBLIC_API_URL: 'http://api.fasily.sa' }), /https/);
-  assert.throws(() => loadConfig({ ...ENV, NODE_ENV: 'production', PUBLIC_API_URL: 'https://api.fasily.sa', APP_RETURN_URL: 'https://fasily.sa/r', MOYASAR_SECRET_KEY: 'sk_live_x' }), /both be test or both be live/);
+  assert.throws(() => loadConfig({ ...ENV, NODE_ENV: 'production', PUBLIC_API_URL: 'https://api.fasily.sa', APP_RETURN_URL: 'https://fasily.sa/r', TAP_SECRET_KEY: 'sk_live_x' }), /both be test or both be live/);
   const c = loadConfig({ ...ENV, CORS_ORIGINS: 'https://fasily.sa, https://admin.fasily.sa' });
   assert.deepEqual(c.corsOrigins, ['https://fasily.sa', 'https://admin.fasily.sa']);
-  assert.equal(c.moyasarLive, false);
+  assert.equal(c.paymentLive, false);
   assert.equal(c.VAT_BPS, 1500);
   assert.equal(c.COMMISSION_BPS, 1200);
 });

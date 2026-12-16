@@ -26,17 +26,27 @@ const schema = z.object({
   JWT_ISSUER: z.string().default('fasily-auth'),
   JWT_AUDIENCE: z.string().default('fasily-api'),
 
+  // Which payment provider takes payments: Tap (default) or Moyasar.
+  PAYMENT_PROVIDER: z.enum(['tap', 'moyasar']).default('tap'),
+
+  // Tap Payments: https://developers.tap.company  (dashboard > goSell > API Credentials)
+  TAP_API_URL: z.url().default('https://api.tap.company/v2'),
+  TAP_SECRET_KEY: z.string().regex(/^sk_(test|live)_/, 'TAP_SECRET_KEY must start with sk_test_ or sk_live_').optional(),
+  // Public key, only needed by the Tap Card SDK / Apple Pay SDK in the apps.
+  TAP_PUBLIC_KEY: z.string().regex(/^pk_(test|live)_/, 'TAP_PUBLIC_KEY must start with pk_test_ or pk_live_').optional(),
+  TAP_MERCHANT_ID: z.string().optional(),
+
   // Moyasar: https://docs.moyasar.com
   MOYASAR_API_URL: z.url().default('https://api.moyasar.com/v1'),
-  MOYASAR_SECRET_KEY: z.string().regex(/^sk_(test|live)_/, 'MOYASAR_SECRET_KEY must start with sk_test_ or sk_live_'),
-  MOYASAR_PUBLISHABLE_KEY: z.string().regex(/^pk_(test|live)_/, 'MOYASAR_PUBLISHABLE_KEY must start with pk_test_ or pk_live_'),
+  MOYASAR_SECRET_KEY: z.string().regex(/^sk_(test|live)_/, 'MOYASAR_SECRET_KEY must start with sk_test_ or sk_live_').optional(),
+  MOYASAR_PUBLISHABLE_KEY: z.string().regex(/^pk_(test|live)_/, 'MOYASAR_PUBLISHABLE_KEY must start with pk_test_ or pk_live_').optional(),
   // The secret_token you set on the webhook in the Moyasar dashboard.
-  MOYASAR_WEBHOOK_SECRET: z.string().min(16, 'MOYASAR_WEBHOOK_SECRET must be at least 16 characters'),
+  MOYASAR_WEBHOOK_SECRET: z.string().min(16, 'MOYASAR_WEBHOOK_SECRET must be at least 16 characters').optional(),
   APPLE_PAY_DISPLAY_NAME: z.string().default('FASILY'),
   APPLE_PAY_LABEL: z.string().default('FASILY'),
-  // Domain registered under Moyasar Dashboard > Settings > Apple Pay Domains (Web Registration).
+  // Moyasar only: domain registered under Moyasar Dashboard > Settings > Apple Pay Domains.
   APPLE_PAY_DOMAIN: z.string().optional(),
-  // Association file downloaded from the Moyasar dashboard; served at
+  // Moyasar only: association file served at
   // /.well-known/apple-developer-merchantid-domain-association when set.
   APPLE_PAY_DOMAIN_ASSOCIATION_FILE: z.string().optional(),
 
@@ -61,18 +71,28 @@ export function loadConfig(env = process.env) {
     throw new Error(`Invalid configuration:\n${lines.join('\n')}`);
   }
   const c = parsed.data;
+  const missing = (c.PAYMENT_PROVIDER === 'tap'
+    ? ['TAP_SECRET_KEY']
+    : ['MOYASAR_SECRET_KEY', 'MOYASAR_PUBLISHABLE_KEY', 'MOYASAR_WEBHOOK_SECRET']
+  ).filter((k) => !c[k]);
+  if (missing.length) {
+    throw new Error(`Invalid configuration:\n${missing.map((k) => `  - ${k}: required when PAYMENT_PROVIDER=${c.PAYMENT_PROVIDER}`).join('\n')}`);
+  }
+  const secretKey = c.PAYMENT_PROVIDER === 'tap' ? c.TAP_SECRET_KEY : c.MOYASAR_SECRET_KEY;
+  const publicKey = c.PAYMENT_PROVIDER === 'tap' ? c.TAP_PUBLIC_KEY : c.MOYASAR_PUBLISHABLE_KEY;
+  const paymentLive = secretKey.startsWith('sk_live_');
   if (c.NODE_ENV === 'production') {
     const problems = [];
     if (!c.PUBLIC_API_URL.startsWith('https://')) problems.push('PUBLIC_API_URL must be https in production');
     if (!c.APP_RETURN_URL.startsWith('https://')) problems.push('APP_RETURN_URL must be https in production');
-    if (c.MOYASAR_SECRET_KEY.startsWith('sk_test_') !== c.MOYASAR_PUBLISHABLE_KEY.startsWith('pk_test_')) {
-      problems.push('Moyasar secret and publishable keys must both be test or both be live');
+    if (publicKey && publicKey.startsWith('pk_live_') !== paymentLive) {
+      problems.push('Payment secret and public keys must both be test or both be live');
     }
     if (problems.length) throw new Error(`Invalid production configuration:\n  - ${problems.join('\n  - ')}`);
   }
   return {
     ...c,
     corsOrigins: c.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
-    moyasarLive: c.MOYASAR_SECRET_KEY.startsWith('sk_live_'),
+    paymentLive,
   };
 }

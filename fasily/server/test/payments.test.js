@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { setup, ENV } from './helpers.js';
 
 let t;
-before(async () => { t = await setup(); });
+// These tests run the Moyasar provider; test/tap.test.js covers Tap (the default).
+before(async () => { t = await setup({ env: { PAYMENT_PROVIDER: 'moyasar' } }); });
 after(async () => { await t.teardown(); });
 
 const checkout = async (customer, orderId) => {
@@ -142,17 +143,17 @@ test('Apple Pay: app confirms with the Moyasar payment id; ownership and metadat
   const mp = t.moyasar.fulfil(s.intent.id, { status: 'paid', type: 'applepay' });
 
   const other = await t.createUser();
-  const stolen = await t.app.inject({ method: 'POST', url: `/v1/payments/${s.payment_id}/confirm`, headers: other.auth, payload: { moyasar_payment_id: mp.id } });
+  const stolen = await t.app.inject({ method: 'POST', url: `/v1/payments/${s.payment_id}/confirm`, headers: other.auth, payload: { provider_payment_id: mp.id } });
   assert.equal(stolen.statusCode, 404);
 
   // A paid Moyasar payment from a different checkout cannot be used to pay this one.
   const order2 = await t.createOrder(c);
   const s2 = await checkout(c, order2.id);
-  const wrong = await t.app.inject({ method: 'POST', url: `/v1/payments/${s2.payment_id}/confirm`, headers: c.auth, payload: { moyasar_payment_id: mp.id } });
+  const wrong = await t.app.inject({ method: 'POST', url: `/v1/payments/${s2.payment_id}/confirm`, headers: c.auth, payload: { provider_payment_id: mp.id } });
   assert.equal(wrong.statusCode, 403);
   assert.equal(await orderStatus(order2.id), 'pending_payment');
 
-  const ok = await t.app.inject({ method: 'POST', url: `/v1/payments/${s.payment_id}/confirm`, headers: c.auth, payload: { moyasar_payment_id: mp.id } });
+  const ok = await t.app.inject({ method: 'POST', url: `/v1/payments/${s.payment_id}/confirm`, headers: c.auth, payload: { provider_payment_id: mp.id } });
   assert.equal(ok.statusCode, 200, ok.body);
   assert.equal(ok.json().payment.status, 'paid');
   assert.equal(ok.json().payment.method, 'applepay');
@@ -164,7 +165,7 @@ test('STC Pay: confirmed after OTP', async () => {
   const order = await t.createOrder(c);
   const s = await checkout(c, order.id);
   const mp = t.moyasar.fulfil(s.intent.id, { status: 'paid', type: 'stcpay' });
-  const res = await t.app.inject({ method: 'POST', url: `/v1/payments/${s.payment_id}/confirm`, headers: c.auth, payload: { moyasar_payment_id: mp.id } });
+  const res = await t.app.inject({ method: 'POST', url: `/v1/payments/${s.payment_id}/confirm`, headers: c.auth, payload: { provider_payment_id: mp.id } });
   assert.equal(res.json().payment.method, 'stcpay');
   assert.equal(await orderStatus(order.id), 'new');
 });
@@ -187,7 +188,7 @@ test('webhook: wrong token is rejected, payment_paid is processed once, duplicat
   const again = await t.app.inject({ method: 'POST', url: '/v1/webhooks/moyasar', payload: { ...event, secret_token: ENV.MOYASAR_WEBHOOK_SECRET } });
   assert.equal(again.statusCode, 200);
   await t.app.payments.drain();
-  const stored = (await t.db.query(`SELECT payload, processed_at FROM payment_events WHERE id = 'evt_1'`)).rows[0];
+  const stored = (await t.db.query(`SELECT payload, processed_at FROM payment_events WHERE id = 'moyasar:evt_1'`)).rows[0];
   assert.ok(stored.processed_at);
   assert.equal(stored.payload.secret_token, undefined, 'the webhook secret is not stored');
   assert.equal((await t.db.query(`SELECT count(*)::int AS n FROM ledger_entries WHERE order_id = $1`, [order.id])).rows[0].n, 3);

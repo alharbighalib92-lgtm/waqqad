@@ -10,7 +10,8 @@ CREATE TABLE users (
   role              text NOT NULL CHECK (role IN ('customer','partner','mufassal','admin','super_admin')),
   status            text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
   full_name         text,
-  phone             text UNIQUE,
+  phone             text UNIQUE,      -- Saudi mobile, 05xxxxxxxx
+  email             text,
   phone_verified_at timestamptz,
   -- Fine-grained permissions for admin staff, e.g. {"payments:refund"}. super_admin has all.
   permissions       text[] NOT NULL DEFAULT '{}',
@@ -102,18 +103,20 @@ CREATE TABLE payments (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id            uuid NOT NULL REFERENCES orders(id),
   customer_id         uuid NOT NULL REFERENCES users(id),
-  provider            text NOT NULL DEFAULT 'moyasar',
-  intent_id           text UNIQUE,
-  intent_expires_at   timestamptz,
-  moyasar_payment_id  text UNIQUE,
-  status              text NOT NULL DEFAULT 'intent_created' CHECK (status IN
-                        ('intent_created','initiated','paid','failed','authorized','captured',
+  provider            text NOT NULL CHECK (provider IN ('tap','moyasar')),
+  checkout_ref        text UNIQUE,  -- Tap charge id / Moyasar payment intent id
+  checkout_expires_at timestamptz,
+  provider_payment_id text UNIQUE,  -- Tap chg_... / Moyasar payment id
+  status              text NOT NULL DEFAULT 'created' CHECK (status IN
+                        ('created','initiated','paid','failed','authorized','captured',
                          'refunded','voided','canceled','flagged')),
   amount_halalas      integer NOT NULL CHECK (amount_halalas > 0),
   refunded_halalas    integer NOT NULL DEFAULT 0,
+  -- What the provider actually charged, when it differs from amount_halalas (flagged).
+  charged_halalas     integer CHECK (charged_halalas >= 0),
   currency            text NOT NULL DEFAULT 'SAR',
-  method              text,       -- creditcard (mada/visa/mastercard), applepay, stcpay
-  card_company        text,       -- mada, visa, master, ...
+  method              text,       -- e.g. mada, visa, mastercard, apple_pay, stc_pay, creditcard
+  card_company        text,
   last4               text,
   failure_message     text,
   flag_reason         text,       -- why a payment needs a human: amount mismatch, duplicate, ...
@@ -125,12 +128,27 @@ CREATE TABLE payments (
 CREATE INDEX payments_order_idx ON payments(order_id);
 CREATE INDEX payments_status_idx ON payments(status);
 
--- Moyasar webhook deliveries, deduplicated by event id (Moyasar retries up to 5 times).
+-- Refunds requested from the provider (admin refunds and automatic duplicate refunds).
+CREATE TABLE payment_refunds (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  payment_id          uuid NOT NULL REFERENCES payments(id),
+  provider_refund_id  text UNIQUE,
+  amount_halalas      integer NOT NULL CHECK (amount_halalas > 0),
+  status              text NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','pending','succeeded','failed')),
+  reason              text NOT NULL,
+  requested_by        uuid REFERENCES users(id),
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX payment_refunds_payment_idx ON payment_refunds(payment_id);
+
+-- Provider webhook deliveries, deduplicated (providers retry failed deliveries).
 CREATE TABLE payment_events (
-  id            text PRIMARY KEY,
+  id            text PRIMARY KEY,   -- provider:event-id
+  provider      text NOT NULL,
   type          text NOT NULL,
   live          boolean,
-  moyasar_payment_id text,
+  provider_payment_id text,
   payload       jsonb NOT NULL,
   received_at   timestamptz NOT NULL DEFAULT now(),
   processed_at  timestamptz,
