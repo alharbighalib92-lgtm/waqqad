@@ -21,10 +21,41 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   DATABASE_SSL: bool.default(false),
 
-  // Tokens are issued by the FASILY auth service (phone + OTP). This API only verifies them.
+  // Access tokens (JWT, short-lived) are issued by this API after phone OTP; refresh tokens
+  // are opaque, stored hashed, rotated on use and revocable per device.
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   JWT_ISSUER: z.string().default('fasily-auth'),
   JWT_AUDIENCE: z.string().default('fasily-api'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+
+  // AES-256-GCM key (32 bytes, base64) for national IDs, IBANs and stored documents.
+  // Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+  DATA_ENCRYPTION_KEY: z.string().min(40, 'DATA_ENCRYPTION_KEY must be 32 random bytes in base64'),
+  // Private, encrypted file storage (documents) and public product images. Use a
+  // persistent volume in production.
+  STORAGE_DIR: z.string().default('./storage'),
+
+  // SMS for OTP. "console" prints codes to the server log and is refused in production.
+  // A Saudi SMS provider adapter (e.g. Unifonic, Taqnyat, Msegat) plugs in here.
+  SMS_PROVIDER: z.enum(['console', 'none']).default('none'),
+  OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(10).default(5),
+
+  // Email verification over SMTP (e.g. smtps://user:pass@email-smtp.me-central-1.amazonaws.com:465).
+  SMTP_URL: z.string().optional(),
+  EMAIL_FROM: z.string().default('FASILY <no-reply@fasily.sa>'),
+  EMAIL_VERIFY_URL: z.url().optional(),   // app page that receives ?token=
+
+  // Firebase Cloud Messaging (HTTP v1) for push notifications. The service account JSON
+  // is read from this file path. Without it, notifications are stored in-app only.
+  FCM_SERVICE_ACCOUNT_FILE: z.string().optional(),
+
+  // Al-Mufassal home measurement: payout per completed request and matching radius.
+  MUFASSAL_PAYOUT_HALALAS: z.coerce.number().int().min(0).default(2200),
+  MUFASSAL_RADIUS_KM: z.coerce.number().positive().max(100).default(15),
+  // Documents must stay valid at least this many days to be accepted.
+  DOCUMENT_MIN_VALID_DAYS: z.coerce.number().int().min(0).default(30),
 
   // Which payment provider takes payments: Tap (default) or Moyasar.
   PAYMENT_PROVIDER: z.enum(['tap', 'moyasar']).default('tap'),
@@ -85,6 +116,7 @@ export function loadConfig(env = process.env) {
     const problems = [];
     if (!c.PUBLIC_API_URL.startsWith('https://')) problems.push('PUBLIC_API_URL must be https in production');
     if (!c.APP_RETURN_URL.startsWith('https://')) problems.push('APP_RETURN_URL must be https in production');
+    if (c.SMS_PROVIDER === 'console') problems.push('SMS_PROVIDER=console prints OTP codes to logs and is not allowed in production');
     if (publicKey && publicKey.startsWith('pk_live_') !== paymentLive) {
       problems.push('Payment secret and public keys must both be test or both be live');
     }

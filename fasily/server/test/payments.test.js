@@ -38,7 +38,7 @@ test('orders are priced on the server with 15% VAT, only from approved stores', 
   assert.equal(order.status, 'pending_payment');
 
   const pending = await t.createStore({ status: 'pending' });
-  const res = await t.app.inject({ method: 'POST', url: '/v1/orders', headers: c.auth, payload: { store_id: pending.id, items: [{ product_id: pending.products[0], quantity: 1 }] } });
+  const res = await t.app.inject({ method: 'POST', url: '/v1/orders', headers: c.auth, payload: { store_id: pending.id, address_id: c.address.id, items: [{ product_id: pending.products[0], quantity: 1 }] } });
   assert.equal(res.statusCode, 404);
 });
 

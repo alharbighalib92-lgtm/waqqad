@@ -136,7 +136,8 @@ test('deleting measurements erases them here and at Bodygram, unless an active o
   const c = await t.createUser();
   const { profile } = (await t.app.inject({ method: 'POST', url: '/v1/measurements/scans', headers: c.auth, payload: stats })).json();
   const store = await t.createStore();
-  const order = await t.app.inject({ method: 'POST', url: '/v1/orders', headers: c.auth, payload: { store_id: store.id, measurement_profile_id: profile.id, items: [{ product_id: store.products[0], quantity: 1 }] } });
+  const address = await t.createAddress(c);
+  const order = await t.app.inject({ method: 'POST', url: '/v1/orders', headers: c.auth, payload: { store_id: store.id, address_id: address.id, measurement_profile_id: profile.id, items: [{ product_id: store.products[0], quantity: 1 }] } });
   assert.equal(order.statusCode, 201, order.body);
 
   const blocked = await t.app.inject({ method: 'DELETE', url: `/v1/measurements/${profile.id}`, headers: c.auth });

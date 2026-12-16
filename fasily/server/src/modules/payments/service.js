@@ -11,7 +11,7 @@
 //     or an unverified webhook) and checks order id, payment id, amount and currency.
 //     It runs from the return URL, the app's confirm call and the webhook; the first one
 //     wins and the others change nothing.
-import { withTransaction } from '../../db/pool.js';
+import { withTransaction, afterCommit } from '../../db/pool.js';
 import { audit } from '../../lib/audit.js';
 import { saleSplit, refundSplit } from '../../lib/money.js';
 import { notFound, conflict, badRequest, forbidden } from '../../lib/errors.js';
@@ -48,7 +48,10 @@ export function presentPayment(p) {
   };
 }
 
-export function createPaymentService({ db, provider, config, log }) {
+// hooks (all optional, run after commit): orderPaid(order), orderReversed(order, status),
+// paymentFailed(order, payment), refundFailed(payment, message).
+export function createPaymentService({ db, provider, config, log, hooks = {} }) {
+  const hook = (c, name, ...args) => hooks[name] && afterCommit(c, () => hooks[name](...args));
   const api = config.PUBLIC_API_URL.replace(/\/$/, '');
   const urls = { callback: `${api}/v1/payments/callback`, webhook: `${api}/v1/webhooks/${provider.name}` };
   const inflight = new Set();
@@ -168,6 +171,11 @@ export function createPaymentService({ db, provider, config, log }) {
       const newStatus = voided ? 'cancelled' : 'refunded';
       await c.query(`UPDATE orders SET status = $2, updated_at = now() WHERE id = $1`, [order.id, newStatus]);
       order.status = newStatus;
+      await c.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, actor_kind, note) VALUES ($1, $2, $3, 'system', $4)`,
+        [order.id, null, newStatus, source],
+      );
+      hook(c, 'orderReversed', { ...order }, newStatus);
     }
     await audit(c, { action: voided ? 'payment.voided' : 'payment.refunded', entityType: 'payment', entityId: payment.id, details: { order_id: order.id, amount: delta, source } });
   }
@@ -234,7 +242,12 @@ export function createPaymentService({ db, provider, config, log }) {
         if (order.status === 'pending_payment') {
           await c.query(`UPDATE orders SET status = 'new', paid_at = now(), updated_at = now() WHERE id = $1`, [order.id]);
           order.status = 'new';
-          const split = saleSplit({ subtotal: order.subtotal_halalas, vat: order.vat_halalas }, config.COMMISSION_BPS);
+          await c.query(
+            `INSERT INTO order_status_history (order_id, from_status, to_status, actor_kind, note) VALUES ($1, 'pending_payment', 'new', 'system', $2)`,
+            [order.id, `paid (${source})`],
+          );
+          hook(c, 'orderPaid', { ...order });
+          const split = saleSplit({ subtotal: order.subtotal_halalas, vat: order.vat_halalas }, order.commission_bps ?? config.COMMISSION_BPS);
           for (const [account, amount] of Object.entries(split)) {
             await c.query(
               `INSERT INTO ledger_entries (order_id, payment_id, store_id, account, entry_type, amount_halalas)
@@ -256,6 +269,7 @@ export function createPaymentService({ db, provider, config, log }) {
 
       if (next === 'failed' && prev !== 'failed') {
         await audit(c, { action: 'payment.failed', entityType: 'payment', entityId: payment.id, details: { order_id: order.id, message: payment.failure_message, source } });
+        hook(c, 'paymentFailed', { ...order }, { ...payment });
       }
       return { matched: true, payment, order };
     });
@@ -290,6 +304,7 @@ export function createPaymentService({ db, provider, config, log }) {
     );
     if (r.status === 'failed') {
       await audit(db, { actor, action: 'payment.refund_failed', entityType: 'payment', entityId: row.id, details: { amount: value, message: r.message } });
+      hook(null, 'refundFailed', { ...row }, r.message);
       throw conflict('refund_failed', r.message || 'The refund was declined by the payment provider');
     }
     // Moyasar returns the updated payment; Tap returns a refund object, so we book it here.
@@ -326,6 +341,20 @@ export function createPaymentService({ db, provider, config, log }) {
     if (amount !== undefined && amount > remaining) throw badRequest('amount_too_large', `At most ${remaining} halalas can be refunded`);
     await audit(db, { actor, action: 'payment.refund_requested', entityType: 'payment', entityId: row.id, details: { amount: amount ?? remaining, reason }, ip });
     return executeRefund(row.id, amount ?? null, reason, actor);
+  }
+
+  // Full refund of whatever was charged for an order (store rejection, admin cancellation).
+  async function refundOrder(orderId, reason, actor) {
+    const { rows } = await db.query(
+      `SELECT id FROM payments WHERE order_id = $1 AND status IN ('paid','captured') ORDER BY created_at`,
+      [orderId],
+    );
+    const results = [];
+    for (const p of rows) {
+      await audit(db, { actor, action: 'payment.refund_requested', entityType: 'payment', entityId: p.id, details: { reason, automatic: true } });
+      results.push(await executeRefund(p.id, null, reason.slice(0, 200), actor ?? null));
+    }
+    return results;
   }
 
   async function voidPayment(actor, paymentId, { reason }, ip) {
@@ -408,6 +437,7 @@ export function createPaymentService({ db, provider, config, log }) {
     reconcile,
     reconcileById,
     receiveWebhook,
+    refundOrder,
     processEvent,
     processPending,
     refund,

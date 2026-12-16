@@ -2,6 +2,8 @@
 // Bodygram APIs that answer with the response shapes from their documentation.
 import { randomUUID, randomBytes } from 'node:crypto';
 import { tapHashString } from '../src/integrations/tap.js';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createSigner } from 'fast-jwt';
 import { loadConfig } from '../src/config.js';
 import { createPool } from '../src/db/pool.js';
@@ -21,6 +23,9 @@ export const ENV = {
   MOYASAR_PUBLISHABLE_KEY: 'pk_test_publishable',
   MOYASAR_WEBHOOK_SECRET: 'webhook-secret-1234567890',
   APPLE_PAY_DOMAIN: 'app.fasily.test',
+  DATA_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64'),
+  STORAGE_DIR: join(tmpdir(), `fasily-test-storage-${process.pid}`),
+  EMAIL_VERIFY_URL: 'https://app.fasily.test/verify-email',
   BODYGRAM_ORG_ID: 'org_test123',
   BODYGRAM_API_KEY: 'bg_key_secret',
 };
@@ -291,33 +296,57 @@ export async function setup({ env = {} } = {}) {
     if (url.hostname === 'platform.bodygram.com') return bodygram.handle(url, init);
     throw new Error(`Unexpected outbound request to ${url.hostname}`);
   };
-  const app = await buildApp({ config, db, fetchImpl, logger: false });
+  // Captured SMS / email instead of real delivery.
+  const outbox = { sms: [], email: [] };
+  const sms = { name: 'test', async send(phone, text) { outbox.sms.push({ phone, text, code: /(\d{6})/.exec(text)?.[1] }); } };
+  const mailer = { async send(m) { outbox.email.push({ ...m, token: /token=([^\s]+)/.exec(m.text)?.[1] }); } };
+  const app = await buildApp({ config, db, fetchImpl, logger: process.env.TEST_LOG ? { level: 'error' } : false, overrides: { sms, mailer } });
 
   const sign = createSigner({ key: ENV.JWT_SECRET, iss: 'fasily-auth', aud: 'fasily-api', expiresIn: 3600_000 });
+  const randomPhone = () => `05${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}`;
 
-  async function createUser({ role = 'customer', status = 'active', verified = true, permissions = [] } = {}) {
+  // A user with a live session (as if they had signed in with OTP).
+  async function createUser({ role = 'customer', status = 'active', verified = true, permissions = [], fullName = 'Test User', phone } = {}) {
     const { rows } = await db.query(
-      `INSERT INTO users (role, status, phone, phone_verified_at, permissions) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [role, status, `05${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}`, verified ? new Date() : null, permissions],
+      `INSERT INTO users (role, status, full_name, phone, phone_verified_at, permissions) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, phone`,
+      [role, status, fullName, phone ?? randomPhone(), verified ? new Date() : null, permissions],
     );
     const id = rows[0].id;
-    return { id, token: sign({ sub: id }), auth: { authorization: `Bearer ${sign({ sub: id })}` } };
+    const sid = (await db.query(
+      `INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 day') RETURNING id`,
+      [id, randomUUID()],
+    )).rows[0].id;
+    const token = sign({ sub: id, sid });
+    return { id, sid, phone: rows[0].phone, token, auth: { authorization: `Bearer ${token}` } };
   }
 
-  async function createStore({ status = 'approved', prices = [25000] } = {}) {
-    const owner = await createUser({ role: 'partner' });
-    const { rows } = await db.query(`INSERT INTO stores (owner_user_id, name, status) VALUES ($1, 'Test Store', $2) RETURNING id`, [owner.id, status]);
+  async function createAddress(customer, { city = 'Riyadh', lat = 24.7136, lng = 46.6753 } = {}) {
+    const res = await app.inject({ method: 'POST', url: '/v1/me/addresses', headers: customer.auth, payload: { city, district: 'Al Olaya', street: 'King Fahd Rd', building_no: '1234', postal_code: '12211', lat, lng } });
+    if (res.statusCode !== 201) throw new Error(`address failed: ${res.body}`);
+    return res.json();
+  }
+
+  async function createStore({ status = 'approved', prices = [25000], vatNumber = null } = {}) {
+    const owner = await createUser({ role: 'partner', fullName: 'Store Owner' });
+    const { rows } = await db.query(
+      `INSERT INTO stores (owner_user_id, name, status, city, vat_number) VALUES ($1, 'Test Store', $2, 'Riyadh', $3) RETURNING id`,
+      [owner.id, status, vatNumber],
+    );
     const products = [];
     for (const price of prices) {
       const p = await db.query(`INSERT INTO products (store_id, name, price_halalas) VALUES ($1, 'Thobe', $2) RETURNING id`, [rows[0].id, price]);
       products.push(p.rows[0].id);
     }
-    return { id: rows[0].id, products };
+    return { id: rows[0].id, products, owner };
   }
 
-  async function createOrder(customer, { quantity = 1, store } = {}) {
+  async function createOrder(customer, { quantity = 1, store, measurementProfileId } = {}) {
     const s = store ?? (await createStore());
-    const res = await app.inject({ method: 'POST', url: '/v1/orders', headers: customer.auth, payload: { store_id: s.id, items: [{ product_id: s.products[0], quantity }] } });
+    const address = customer.address ?? (customer.address = await createAddress(customer));
+    const res = await app.inject({
+      method: 'POST', url: '/v1/orders', headers: customer.auth,
+      payload: { store_id: s.id, address_id: address.id, items: [{ product_id: s.products[0], quantity }], ...(measurementProfileId ? { measurement_profile_id: measurementProfileId } : {}) },
+    });
     if (res.statusCode !== 201) throw new Error(`order failed: ${res.body}`);
     return res.json();
   }
@@ -327,5 +356,5 @@ export async function setup({ env = {} } = {}) {
     await db.end();
   }
 
-  return { app, db, config, moyasar, tap, bodygram, createUser, createStore, createOrder, teardown };
+  return { app, db, config, moyasar, tap, bodygram, outbox, createUser, createAddress, createStore, createOrder, teardown };
 }

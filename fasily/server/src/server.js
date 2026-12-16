@@ -13,9 +13,18 @@ const sweeper = setInterval(() => {
   app.payments.processPending().catch((err) => app.log.error({ err: err.message }, 'webhook sweep failed'));
 }, 60_000);
 
+// Hourly: approved stores / Al-Mufassal with expired documents lose access until renewed.
+const expiry = setInterval(() => {
+  app.verification.expireDocuments()
+    .then((r) => (r.stores || r.mufassals) && app.log.warn(r, 'accounts moved to documents_required (expired documents)'))
+    .catch((err) => app.log.error({ err: err.message }, 'document expiry sweep failed'));
+}, 60 * 60_000);
+app.verification.expireDocuments().catch((err) => app.log.error({ err: err.message }, 'document expiry sweep failed'));
+
 const shutdown = async (signal) => {
   app.log.info({ signal }, 'shutting down');
   clearInterval(sweeper);
+  clearInterval(expiry);
   await app.close();
   await db.end();
   process.exit(0);

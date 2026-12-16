@@ -21,6 +21,40 @@ Backend for the FASILY platform: **real payments through Moyasar** (mada, Visa, 
 
 ---
 
+## Platform API (all five systems) — منظومة فصلي
+
+> بالعربي: الخادم يغطي الآن الأنظمة الخمسة: تطبيق العميل ووضع الزائر، تطبيق المتاجر، تطبيق المفصّل، لوحة الإدارة، والسوبر أدمن. كل الصلاحيات تُطبق في الخادم، والآيبان والهوية مشفرة ولا تظهر كاملة، والمستندات خاصة ومشفرة، وكل عملية حساسة تُسجل في سجل التدقيق. لا يُعتمد أي متجر أو مفصّل إلا بعد اجتياز كل فحوصات التحقق بمراجعة موثقة.
+
+| System | Base paths |
+|---|---|
+| Accounts (OTP, sessions, profile, addresses, notifications) | `/v1/auth/*`, `/v1/me/*`, `/v1/notifications` |
+| Visitor mode (no login) | `GET /v1/catalog/stores`, `/v1/catalog/stores/:id`, `/products`, `/reviews`, `/v1/catalog/products/:id`, `/v1/media/:id` |
+| Customer | `/v1/orders` (+ `/cancel`, `/review`), `/v1/orders/:id/checkout`, `/v1/measurements/*` (AI scan, `manual`, `home-requests`), `/v1/support/tickets` |
+| FASILY Partner | `/v1/partner/application`, `/products`, `/media`, `/logo`, `/dashboard`, `/orders`, `/orders/:id/status`, `/devices` |
+| SUNMI V2 device | `POST /v1/devices/pair`, `/v1/device/feed`, `/v1/device/orders`, `/orders/:id/status`, `/orders/:id/receipt?type=store|customer` |
+| AL-MUFASSAL | `/v1/mufassal/application`, `/availability`, `/home`, `/jobs/available`, `/jobs/:id/accept`, `/jobs/:id/status`, `/jobs/:id/submit`, `/earnings` |
+| Admin Dashboard | `/v1/admin/overview`, `/customers`, `/users/:id/suspend`, `/partners`, `/mufassals`, `/verifications`, `/risk-flags`, `/documents/:id`, `/orders`, `/payments`, `/finance/summary`, `/finance/payables`, `/payouts`, `/stores/:id/featured`, `/reviews/:id/visibility`, `/support/tickets`, `/audit-logs` |
+| Super Admin | `/v1/admin/staff`, `/v1/admin/permissions`, `/v1/admin/settings` (+ `scripts/create-super-admin.js` for the first owner) |
+
+**Rules enforced on the server:**
+- Customers need a verified phone (OTP). Admin roles cannot self-register.
+- Stores and Al-Mufassal work only after approval. Approval is refused until phone, email, CR/identity, freelance document, IBAN and documents all pass, no document expires within `DOCUMENT_MIN_VALID_DAYS`, and no risk flag (e.g. a duplicate IBAN) is open.
+- A check passes only from OTP/email, or from a staff review with a note saying what was checked and where.
+- An hourly sweep moves accounts with expired documents to `documents_required`.
+- Order status follows a strict sequence. A store rejection or an admin cancellation needs a reason and refunds the customer automatically.
+- Stores see customer contact details only while an order is active. Al-Mufassal see street and phone only after accepting, and only while the job is active. Staff need `customers:pii` to see full phone numbers.
+- Commission is locked on each order when it is created.
+
+**Needs a decision or a provider before go-live:**
+- SMS provider for OTP: `SMS_PROVIDER` must be connected.
+- Official verification sources (Wathq for CR, Nafath/Absher for identity, the freelance platform, IBAN name match). Until they are integrated, staff verify manually and record evidence.
+- Whether every store is VAT-registered. FASILY currently adds 15% VAT to every order, and tax invoices (ZATCA QR) are printed only for stores with a VAT number.
+- Who pays for home measurement. The customer is not charged; the Al-Mufassal earns `MUFASSAL_PAYOUT_HALALAS`.
+- ZATCA phase 2 (e-invoice integration).
+- Courier API integration.
+- Wallet, coupons and saved cards.
+- The apps' UI, which waits for the approved design files.
+
 ## Payment provider: Tap (default) or Moyasar
 
 `PAYMENT_PROVIDER=tap` (default) uses **Tap Payments**; `PAYMENT_PROVIDER=moyasar` switches to Moyasar. Both run through the same API, database and ledger.
