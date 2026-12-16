@@ -51,3 +51,13 @@ export async function mufassalLogoutAction() {
   await revokeSession("mufassal");
   redirect("/mufassal/login");
 }
+
+export async function mufassalUploadAction(_: { ok?: boolean; error?: string }, fd: FormData) {
+  const { requirePortal } = await import("@/server/access");
+  const { handleUpload } = await import("@/server/applicant-actions-core");
+  const { revalidatePath } = await import("next/cache");
+  const user = await requirePortal("mufassal");
+  const r = await handleUpload("mufassal", user.id, fd);
+  revalidatePath("/mufassal");
+  return r;
+}

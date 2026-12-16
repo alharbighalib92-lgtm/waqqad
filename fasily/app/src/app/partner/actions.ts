@@ -76,3 +76,13 @@ export async function partnerLogoutAction() {
   await revokeSession("partner");
   redirect("/partner/login");
 }
+
+export async function partnerUploadAction(_: { ok?: boolean; error?: string }, fd: FormData) {
+  const { requirePortal } = await import("@/server/access");
+  const { handleUpload } = await import("@/server/applicant-actions-core");
+  const { revalidatePath } = await import("next/cache");
+  const user = await requirePortal("partner");
+  const r = await handleUpload("partner", user.id, fd);
+  revalidatePath("/partner");
+  return r;
+}
