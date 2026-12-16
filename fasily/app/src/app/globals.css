@@ -1,26 +1,78 @@
 @import "tailwindcss";
 
+/*
+  FASILY design tokens.
+  Brand (D8): black and white, minimal, luxurious, Apple-inspired, never gold.
+  Signature device: the stitched seam — a running-stitch line used only where
+  something is sewn together in sequence (steps, status timelines).
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ink: #000000;          /* thobe-black: text, primary actions */
+  --paper: #ffffff;        /* thobe-white: page */
+  --linen: #f4f4f5;        /* quiet surfaces, inputs */
+  --thread: #6b6b70;       /* secondary text */
+  --seam: #dcdcdf;         /* hairlines */
+  --chalk: #a1a1a6;        /* placeholders, disabled */
+  --alert: #b3261e;        /* rejected, suspended, errors only */
+  --ok: #1d6b43;           /* approved confirmation only */
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-linen: var(--linen);
+  --color-thread: var(--thread);
+  --color-seam: var(--seam);
+  --color-chalk: var(--chalk);
+  --color-alert: var(--alert);
+  --color-ok: var(--ok);
+  --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-display: "Noto Kufi Arabic", "IBM Plex Sans Arabic", sans-serif;
+  --radius-field: 14px;
+  --radius-sheet: 28px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "kern";
+  -webkit-font-smoothing: antialiased;
 }
+
+/* Type scale (1.25 ratio, 17px base like iOS body) */
+.t-display { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.1rem, 5vw, 3.4rem); line-height: 1.25; letter-spacing: -0.01em; }
+.t-title   { font-family: var(--font-display); font-weight: 700; font-size: 1.75rem; line-height: 1.35; }
+.t-head    { font-weight: 600; font-size: 1.25rem; line-height: 1.5; }
+.t-body    { font-size: 1.0625rem; line-height: 1.75; }
+.t-small   { font-size: 0.875rem; line-height: 1.6; color: var(--thread); }
+
+/* The stitched seam */
+.seam-x {
+  height: 2px;
+  background-image: repeating-linear-gradient(to left, currentColor 0 10px, transparent 10px 18px);
+}
+.seam-y {
+  width: 2px;
+  background-image: repeating-linear-gradient(to bottom, currentColor 0 8px, transparent 8px 14px);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+@keyframes sew {
+  from { background-position-x: 0; }
+  to { background-position-x: -36px; }
+}
+.seam-live { animation: sew 1.2s linear infinite; }
