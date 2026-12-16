@@ -203,3 +203,12 @@ export const rateEvents = pgTable(
   (t) => [index("rate_events_key_at_idx").on(t.key, t.at)],
 );
 
+
+/** Non-production only: OTP messages the console SMS provider "sent", so testers can read them. */
+export const devSmsOutbox = pgTable("dev_sms_outbox", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  phone: text("phone").notNull(),
+  body: text("body").notNull(),
+  code: text("code").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});

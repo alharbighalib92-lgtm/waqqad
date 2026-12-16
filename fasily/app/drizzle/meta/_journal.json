@@ -15,6 +15,13 @@
       "when": 1797426336791,
       "tag": "0001_audit_append_only_and_sequences",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797426469106,
+      "tag": "0002_dev_sms_outbox",
+      "breakpoints": true
     }
   ]
 }
