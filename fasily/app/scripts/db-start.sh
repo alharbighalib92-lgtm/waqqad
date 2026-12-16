@@ -14,7 +14,7 @@ fi
 if ! "${RUN_AS[@]}" "$PGBIN/pg_ctl" -D "$DATA" status >/dev/null 2>&1; then
   "${RUN_AS[@]}" "$PGBIN/pg_ctl" -D "$DATA" -o "-p 5433 -k /tmp" -l "$PWD/.pg/log" start >/dev/null
 fi
-for db in fasily_dev fasily_test; do
+for db in fasily_dev fasily_test fasily_e2e; do
   psql -h localhost -p 5433 -U fasily -d postgres -tAc "select 1 from pg_database where datname='$db'" | grep -q 1 \
     || psql -h localhost -p 5433 -U fasily -d postgres -c "create database $db" >/dev/null
 done

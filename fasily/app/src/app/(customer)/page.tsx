@@ -28,7 +28,8 @@ export default async function Home() {
             اختر متجرك وقماشك، وخذ مقاساتك بالكاميرا أو بزيارة مفصّل إلى بيتك، ويصلك ثوبك جاهزاً.
           </p>
           <div className="mt-9 flex flex-wrap gap-3">
-            <ButtonLink href={s ? "/account" : "/register"} size="lg">{s ? "حسابي" : "ابدأ الآن"}</ButtonLink>
+            <ButtonLink href="/stores" size="lg">تصفّح المتاجر</ButtonLink>
+            {s ? null : <ButtonLink href="/register" size="lg" variant="secondary">إنشاء حساب</ButtonLink>}
           </div>
         </div>
         <ThobeMark />
