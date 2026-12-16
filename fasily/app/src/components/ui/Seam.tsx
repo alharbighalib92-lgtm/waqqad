@@ -15,7 +15,7 @@ export function SeamProgress({ steps, current }: { steps: string[]; current: num
                 className={`seam-x ${done ? "text-ink" : active ? "text-ink seam-live" : "text-seam"}`}
                 aria-hidden
               />
-              <span className={`mt-2 block truncate text-[0.8125rem] ${active ? "text-ink font-semibold" : done ? "text-ink" : "text-chalk"}`}>
+              <span className={`mt-2 truncate text-[0.8125rem] ${active ? "block text-ink font-semibold" : `hidden sm:block ${done ? "text-ink" : "text-chalk"}`}`}>
                 {s}
               </span>
             </li>

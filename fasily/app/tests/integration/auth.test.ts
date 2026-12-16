@@ -1,0 +1,41 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { pool } from "@/db/client";
+import { startPasswordLogin, finishPasswordLogin } from "@/server/auth";
+import { hashPassword } from "@/server/password";
+import { latestDevCode } from "@/server/sms";
+import { resetDb } from "../helpers";
+
+async function user(kind: string, phone: string, pw: string) {
+  const r = await pool.query("insert into users (kind, full_name, phone, password_hash) values ($1,'x y',$2,$3) returning id", [kind, phone, await hashPassword(pw)]);
+  return r.rows[0].id as string;
+}
+
+describe("password + OTP sign-in", () => {
+  beforeEach(resetDb);
+
+  it("sends a code only after the right password, then signs in with the code", async () => {
+    const id = await user("partner", "+966551112222", "Store2026x");
+    expect(await startPasswordLogin(["partner"], "0551112222", "wrong-pass1")).toEqual({ ok: false, reason: "bad_credentials" });
+    expect(await latestDevCode("+966551112222")).toBeNull();
+    expect(await startPasswordLogin(["partner"], "0551112222", "Store2026x")).toEqual({ ok: true, phone: "+966551112222" });
+    const code = (await latestDevCode("+966551112222"))!;
+    expect(await finishPasswordLogin(["partner"], "+966551112222", code)).toEqual({ ok: true, userId: id });
+  });
+
+  it("does not let a partner sign in to the owner portal", async () => {
+    await user("partner", "+966551112222", "Store2026x");
+    expect(await startPasswordLogin(["owner", "staff"], "0551112222", "Store2026x")).toEqual({ ok: false, reason: "bad_credentials" });
+  });
+
+  it("refuses a wrong code", async () => {
+    await user("owner", "+966500000001", "Owner2026x");
+    await startPasswordLogin(["owner", "staff"], "0500000001", "Owner2026x");
+    expect(await finishPasswordLogin(["owner", "staff"], "+966500000001", "000000x")).toEqual({ ok: false, reason: "otp_invalid" });
+  });
+
+  it("locks the password step after 5 failures in 15 minutes", async () => {
+    await user("partner", "+966551112222", "Store2026x");
+    for (let i = 0; i < 5; i++) await startPasswordLogin(["partner"], "0551112222", "nope-nope1");
+    expect(await startPasswordLogin(["partner"], "0551112222", "Store2026x")).toEqual({ ok: false, reason: "locked" });
+  });
+});
