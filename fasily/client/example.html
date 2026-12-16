@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Integration reference only (no FASILY styling). Replace API_BASE / tokens with real values. -->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FASILY integration reference</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.3/dist/moyasar.css">
+  <script src="https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.3/dist/moyasar.umd.js"></script>
+</head>
+<body>
+  <section>
+    <h2>Checkout</h2>
+    <div class="mysr-form"></div>
+  </section>
+  <section>
+    <h2>AI measurement</h2>
+    <button id="scan">Start scan</button>
+    <div id="scanner" style="height: 80vh"></div>
+  </section>
+  <script type="module">
+    import { mountCheckout } from './fasily-checkout.js';
+    import { openBodygramScanner } from './fasily-bodygram-scanner.js';
+
+    const API_BASE = 'https://api.fasily.sa';             // your FASILY API
+    const accessToken = sessionStorage.getItem('fasily_access_token'); // from the OTP login
+    const orderId = new URLSearchParams(location.search).get('order');
+
+    if (orderId) {
+      mountCheckout({
+        apiBase: API_BASE, accessToken, orderId, element: '.mysr-form', language: 'ar',
+        onPaid: (r) => console.log('paid', r),
+        onFailed: (msg) => console.log('failed', msg),
+      });
+    }
+
+    document.getElementById('scan').addEventListener('click', () => {
+      openBodygramScanner({
+        apiBase: API_BASE, accessToken, container: document.getElementById('scanner'), locale: 'ar',
+        onProfile: (p) => console.log('thobe sizes (cm)', p.thobe),
+        onError: (reason) => console.log('scan error', reason),
+      });
+    });
+  </script>
+</body>
+</html>

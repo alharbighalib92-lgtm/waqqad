@@ -11,3 +11,7 @@ Smart Fire Detection & Response Systems — an interactive 3D website for WAQQAD
 All simulations, readings, reports and alerts on the site are demonstrations generated in the browser; nothing is connected to a real camera or authority.
 
 Created by Ghalib Meshal Al-harbi. Team: Omar Al-Otaibi (عمر العتيبي) and Abdullah Al-Ghamdi (عبدالله الغامدي). Made in Saudi Arabia.
+
+## FASILY | فَصْلِي (folder `fasily/`)
+
+The `fasily/` folder holds the FASILY tailoring platform backend: payments through Moyasar (mada, Visa, Mastercard, Apple Pay, STC Pay) and AI body measurement through Bodygram. See [`fasily/README.md`](fasily/README.md). It is separate from the WAQQAD website.

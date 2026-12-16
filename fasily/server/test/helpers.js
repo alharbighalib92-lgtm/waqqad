@@ -1,0 +1,241 @@
+// Test harness: a real PostgreSQL database plus in-memory fakes of the Moyasar and
+// Bodygram APIs that answer with the response shapes from their documentation.
+import { randomUUID } from 'node:crypto';
+import { createSigner } from 'fast-jwt';
+import { loadConfig } from '../src/config.js';
+import { createPool } from '../src/db/pool.js';
+import { migrate } from '../src/db/migrate.js';
+import { buildApp } from '../src/app.js';
+
+export const ENV = {
+  NODE_ENV: 'test',
+  PUBLIC_API_URL: 'https://api.fasily.test',
+  APP_RETURN_URL: 'https://app.fasily.test/payment-result',
+  DATABASE_URL: process.env.TEST_DATABASE_URL || 'postgres://fasily:fasily@localhost:5432/fasily_test',
+  JWT_SECRET: 'test-secret-test-secret-test-secret-123',
+  MOYASAR_SECRET_KEY: 'sk_test_secret',
+  MOYASAR_PUBLISHABLE_KEY: 'pk_test_publishable',
+  MOYASAR_WEBHOOK_SECRET: 'webhook-secret-1234567890',
+  APPLE_PAY_DOMAIN: 'app.fasily.test',
+  BODYGRAM_ORG_ID: 'org_test123',
+  BODYGRAM_API_KEY: 'bg_key_secret',
+};
+
+const json = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+export function createFakeMoyasar() {
+  const state = { intents: new Map(), payments: new Map(), calls: [], verified: [] };
+
+  const paymentFrom = (intent, { status = 'paid', type = 'creditcard', amount, metadata } = {}) => {
+    const p = {
+      id: randomUUID(),
+      status,
+      amount: amount ?? intent.amount,
+      fee: 0,
+      currency: intent.currency,
+      refunded: 0,
+      captured: 0,
+      description: intent.description,
+      callback_url: intent.callback_url,
+      metadata: metadata ?? intent.metadata,
+      source: type === 'stcpay'
+        ? { type: 'stcpay', mobile: '0512345678', reference_number: '1017224325884', message: status === 'paid' ? 'Paid' : 'Insufficient Balance.' }
+        : { type, company: type === 'applepay' ? 'mada' : 'visa', number: 'XXXX-XXXX-XXXX-1111', message: status === 'failed' ? 'DECLINED' : 'APPROVED' },
+    };
+    state.payments.set(p.id, p);
+    return p;
+  };
+
+  const handle = async (url, init) => {
+    const path = url.pathname.replace(/^\/v1/, '');
+    const method = init.method || 'GET';
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    state.calls.push({ method, path, body, auth: init.headers?.Authorization });
+
+    if (path === '/applepay/initiate') {
+      return json(200, { merchantSessionIdentifier: 'SSH_TEST', domainName: body.domain_name, displayName: body.display_name, nonce: 'abc', signature: 'sig' });
+    }
+    const expectedAuth = `Basic ${Buffer.from(`${ENV.MOYASAR_SECRET_KEY}:`).toString('base64')}`;
+    if (init.headers?.Authorization !== expectedAuth) return json(401, { type: 'authentication_error', message: 'Invalid authorization credentials', errors: null });
+
+    let m;
+    if (method === 'POST' && path === '/payment_intents') {
+      const intent = {
+        id: randomUUID(),
+        amount: body.amount,
+        currency: body.currency,
+        description: body.description,
+        callback_url: body.callback_url,
+        status: 'created',
+        client_secret: `pi_secret_${randomUUID().replace(/-/g, '')}`,
+        expires_at: new Date(Date.now() + 3600_000).toISOString(),
+        metadata: body.metadata,
+      };
+      state.intents.set(intent.id, intent);
+      return json(201, intent);
+    }
+    if ((m = path.match(/^\/payment_intents\/([^/]+)\/cancel$/)) && method === 'POST') {
+      const i = state.intents.get(m[1]);
+      if (!i) return json(404, { type: 'record_not_found' });
+      i.status = 'canceled';
+      return json(200, i);
+    }
+    if ((m = path.match(/^\/payments\/([^/]+)$/)) && method === 'GET') {
+      const p = state.payments.get(m[1]);
+      return p ? json(200, p) : json(404, { type: 'record_not_found', message: 'The Payment record you were looking for was not found', errors: null });
+    }
+    if ((m = path.match(/^\/payments\/([^/]+)\/refund$/)) && method === 'POST') {
+      const p = state.payments.get(m[1]);
+      const amount = body?.amount ?? p.amount - p.refunded;
+      if (p.refunded + amount > p.amount) return json(400, { type: 'invalid_request_error', message: 'Refund exceeds amount' });
+      p.refunded += amount;
+      p.status = 'refunded';
+      return json(200, p);
+    }
+    if ((m = path.match(/^\/payments\/([^/]+)\/void$/)) && method === 'POST') {
+      const p = state.payments.get(m[1]);
+      p.status = 'voided';
+      return json(200, p);
+    }
+    if ((m = path.match(/^\/webhooks\/([^/]+)\/verify$/)) && method === 'POST') {
+      state.verified.push({ id: m[1], code: body.code });
+      return json(200, { id: m[1], verified: true });
+    }
+    return json(404, { type: 'record_not_found' });
+  };
+
+  // Simulates the customer's device fulfilling an intent with Moyasar.
+  const fulfil = (intentId, opts) => {
+    const intent = state.intents.get(intentId);
+    intent.status = 'fulfilled';
+    return paymentFrom(intent, opts);
+  };
+
+  return { state, handle, fulfil, paymentFrom };
+}
+
+export function createFakeBodygram() {
+  const state = { scans: new Map(), tokens: [], calls: [], deleted: [], nextStatus: 'success' };
+  const measurements = [
+    { name: 'neckGirth', unit: 'mm', value: 382 },
+    { name: 'neckBaseGirth', unit: 'mm', value: 421 },
+    { name: 'bustGirth', unit: 'mm', value: 1012 },
+    { name: 'waistGirth', unit: 'mm', value: 905 },
+    { name: 'hipGirth', unit: 'mm', value: 1003 },
+    { name: 'acrossBackShoulderWidth', unit: 'mm', value: 448 },
+    { name: 'outerArmLengthR', unit: 'mm', value: 603 },
+    { name: 'wristGirthR', unit: 'mm', value: 171 },
+    { name: 'backNeckPointToGroundContoured', unit: 'mm', value: 1497 },
+  ];
+  const makeEntry = (input, customScanId) => {
+    const id = `scan_test${randomUUID().slice(0, 8)}`;
+    const ok = state.nextStatus === 'success';
+    const photo = Boolean(input.photoScan);
+    const entry = ok
+      ? {
+          id, status: 'success', customScanId, input,
+          measurements,
+          avatar: { data: Buffer.from('v 0 0 0\nv 1 0 0\nf 1 2 1\n').toString('base64'), format: 'obj', type: 'highResolution' },
+          bodyComposition: photo ? { bodyFatPercentage: { unit: 'percent', value: 21.4 } } : null,
+          posture: photo ? { front: { angles: [], lines: [] }, right: { angles: [], lines: [] } } : null,
+        }
+      : { id, status: 'failure', customScanId, input, measurements: null, avatar: null, bodyComposition: null, posture: null, error: { code: 'rightPhotoFacingWrongDirection' } };
+    state.scans.set(id, entry);
+    return entry;
+  };
+
+  const handle = async (url, init) => {
+    const method = init.method || 'GET';
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    state.calls.push({ method, path: url.pathname, search: url.search, body, auth: init.headers?.Authorization });
+    if (init.headers?.Authorization !== ENV.BODYGRAM_API_KEY) return json(401, { message: 'Unauthorized' });
+    const prefix = `/api/orgs/${ENV.BODYGRAM_ORG_ID}`;
+    if (!url.pathname.startsWith(prefix)) return json(404, { message: 'Unknown org' });
+    const path = url.pathname.slice(prefix.length);
+    let m;
+    if (method === 'POST' && path === '/scans') {
+      const { customScanId, ...input } = body;
+      return json(200, { entry: makeEntry(input, customScanId) });
+    }
+    if (method === 'POST' && path === '/scan-tokens') {
+      const token = `eyJ.${randomUUID()}`;
+      state.tokens.push({ token, ...body });
+      return json(200, { token, expiresAt: Math.floor(Date.now() / 1000) + (body.lifetime ?? 31536000) });
+    }
+    if (method === 'GET' && path === '/scans') {
+      const cid = url.searchParams.get('customScanId');
+      const results = [...state.scans.values()].filter((s) => !cid || s.customScanId === cid).map((s) => ({ id: s.id, status: s.status, customScanId: s.customScanId }));
+      return json(200, { results, nextOffsetId: null });
+    }
+    if ((m = path.match(/^\/scans\/([^/]+)$/))) {
+      const s = state.scans.get(decodeURIComponent(m[1]));
+      if (!s) return json(404, { message: 'Not found' });
+      if (method === 'DELETE') {
+        state.scans.delete(s.id);
+        state.deleted.push(s.id);
+        return json(200, { id: s.id });
+      }
+      return json(200, { entry: s });
+    }
+    return json(404, { message: 'Not found' });
+  };
+
+  // Simulates a scan finished in the hosted Bodygram Scanner with a given token.
+  const scanWithToken = (customScanId) =>
+    makeEntry({ photoScan: { age: 30, gender: 'male', height: 1750, weight: 78000, frontPhoto: null, rightPhoto: null } }, customScanId);
+
+  return { state, handle, scanWithToken };
+}
+
+export async function setup({ env = {} } = {}) {
+  const config = loadConfig({ ...ENV, ...env });
+  const db = createPool(config);
+  await db.query('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
+  await migrate(db);
+
+  const moyasar = createFakeMoyasar();
+  const bodygram = createFakeBodygram();
+  const fetchImpl = async (input, init = {}) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'api.moyasar.com') return moyasar.handle(url, init);
+    if (url.hostname === 'platform.bodygram.com') return bodygram.handle(url, init);
+    throw new Error(`Unexpected outbound request to ${url.hostname}`);
+  };
+  const app = await buildApp({ config, db, fetchImpl, logger: false });
+
+  const sign = createSigner({ key: ENV.JWT_SECRET, iss: 'fasily-auth', aud: 'fasily-api', expiresIn: 3600_000 });
+
+  async function createUser({ role = 'customer', status = 'active', verified = true, permissions = [] } = {}) {
+    const { rows } = await db.query(
+      `INSERT INTO users (role, status, phone, phone_verified_at, permissions) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [role, status, `05${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}`, verified ? new Date() : null, permissions],
+    );
+    const id = rows[0].id;
+    return { id, token: sign({ sub: id }), auth: { authorization: `Bearer ${sign({ sub: id })}` } };
+  }
+
+  async function createStore({ status = 'approved', prices = [25000] } = {}) {
+    const owner = await createUser({ role: 'partner' });
+    const { rows } = await db.query(`INSERT INTO stores (owner_user_id, name, status) VALUES ($1, 'Test Store', $2) RETURNING id`, [owner.id, status]);
+    const products = [];
+    for (const price of prices) {
+      const p = await db.query(`INSERT INTO products (store_id, name, price_halalas) VALUES ($1, 'Thobe', $2) RETURNING id`, [rows[0].id, price]);
+      products.push(p.rows[0].id);
+    }
+    return { id: rows[0].id, products };
+  }
+
+  async function createOrder(customer, { quantity = 1, store } = {}) {
+    const s = store ?? (await createStore());
+    const res = await app.inject({ method: 'POST', url: '/v1/orders', headers: customer.auth, payload: { store_id: s.id, items: [{ product_id: s.products[0], quantity }] } });
+    if (res.statusCode !== 201) throw new Error(`order failed: ${res.body}`);
+    return res.json();
+  }
+
+  async function teardown() {
+    await app.close();
+    await db.end();
+  }
+
+  return { app, db, config, moyasar, bodygram, createUser, createStore, createOrder, teardown };
+}
