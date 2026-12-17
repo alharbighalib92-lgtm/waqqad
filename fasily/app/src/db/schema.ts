@@ -12,6 +12,7 @@ import {
   primaryKey,
   uniqueIndex,
   index,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -212,3 +213,49 @@ export const devSmsOutbox = pgTable("dev_sms_outbox", {
   code: text("code").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---------- store catalogue (phase 2a) ----------
+
+export const fabricSeason = pgEnum("fabric_season", ["summer", "winter", "all"]);
+
+/** A store's fabric. `price_halalas` is the full thobe price including tailoring (D33). */
+export const fabrics = pgTable(
+  "fabrics",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partnerId: uuid("partner_id").notNull().references(() => partners.id),
+    name: text("name").notNull(),
+    season: fabricSeason("season").notNull(),
+    color: text("color").notNull(),
+    material: text("material").notNull(),
+    priceHalalas: integer("price_halalas").notNull(),
+    active: boolean("active").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("fabrics_partner_idx").on(t.partnerId), check("fabrics_price_positive", sql`${t.priceHalalas} > 0`)],
+);
+
+export const fabricPhotos = pgTable(
+  "fabric_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fabricId: uuid("fabric_id").notNull().references(() => fabrics.id, { onDelete: "cascade" }),
+    storageKey: text("storage_key").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("fabric_photos_fabric_idx").on(t.fabricId)],
+);
+
+/** Which platform tailoring options (design-options.ts) a store offers, and the extra it charges. */
+export const storeOptions = pgTable(
+  "store_options",
+  {
+    partnerId: uuid("partner_id").notNull().references(() => partners.id),
+    optionCode: text("option_code").notNull(),
+    extraHalalas: integer("extra_halalas").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.partnerId, t.optionCode] }), check("store_options_extra_nonneg", sql`${t.extraHalalas} >= 0`)],
+);

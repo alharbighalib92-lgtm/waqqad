@@ -29,6 +29,13 @@
       "when": 1797483410019,
       "tag": "0003_drop_staff_manage",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797504858530,
+      "tag": "0004_store_catalog",
+      "breakpoints": true
     }
   ]
 }
