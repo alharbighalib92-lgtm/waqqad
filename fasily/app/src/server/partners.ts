@@ -116,14 +116,38 @@ export async function applyPartner(a: PartnerApplication, files: PartnerFiles): 
   }
 }
 
-export type PublicStore = { id: string; tradeName: string; city: string; description: string };
+export type PublicStore = {
+  id: string;
+  tradeName: string;
+  city: string;
+  description: string;
+  bannerUrl: string | null;
+  logoUrl: string | null;
+  offer: { title: string; percent: number } | null;
+};
 
 /** The only query that exposes stores to customers and visitors: approved stores only (D4). */
 export async function listPublicStores(): Promise<PublicStore[]> {
   const r = await pool.query(
-    "select id, trade_name, city, store_description from partners where status = 'approved' order by trade_name",
+    `select p.id, p.trade_name, p.city, p.store_description,
+       (select id from store_media m where m.partner_id = p.id and m.kind = 'banner' limit 1) as banner_id,
+       (select id from store_media m where m.partner_id = p.id and m.kind = 'logo' limit 1) as logo_id,
+       o.title as offer_title, o.percent as offer_percent
+     from partners p
+     left join store_offers o on o.partner_id = p.id
+       and o.starts_on <= (now() at time zone 'Asia/Riyadh')::date and o.ends_on >= (now() at time zone 'Asia/Riyadh')::date
+     where p.status = 'approved' order by p.trade_name`,
   );
-  return r.rows.map((x) => ({ id: x.id, tradeName: x.trade_name, city: x.city, description: x.store_description }));
+  const url = (id: string | null) => (id ? `/api/v1/media/store/${id}` : null);
+  return r.rows.map((x) => ({
+    id: x.id,
+    tradeName: x.trade_name,
+    city: x.city,
+    description: x.store_description,
+    bannerUrl: url(x.banner_id),
+    logoUrl: url(x.logo_id),
+    offer: x.offer_title ? { title: x.offer_title, percent: x.offer_percent } : null,
+  }));
 }
 
 export async function getPartnerForUser(userId: string) {

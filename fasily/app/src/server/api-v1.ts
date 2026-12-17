@@ -15,6 +15,7 @@ import { applyMufassalFromForm, applyPartnerFromForm, sendApplicantCode } from "
 import { startPasswordLogin, finishPasswordLogin } from "./auth";
 import { DOC_LABELS, getApplicantOverview } from "./applicants";
 import * as catalog from "./catalog";
+import * as storefront from "./storefront";
 import { fromFormFile } from "./files";
 import { handleUpload } from "./applicant-actions-core";
 
@@ -346,6 +347,64 @@ export async function apiStoreOptions(req: Request): Promise<Response> {
   return r.ok ? respond(req, { ok: true }) : catalogFail(req, r);
 }
 
+// ---------- store front (partner app, approved stores only) ----------
+
+export async function apiStoreFront(req: Request): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const r = await storefront.getStorefront(u.id);
+  return r.ok ? respond(req, { profile: r.profile, media: r.media, offer: r.offer }) : catalogFail(req, r);
+}
+
+export async function apiStoreFrontProfile(req: Request): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const b = await readJson(req);
+  if (!b) return fail(req, 400, "طلب غير صالح.");
+  const r = await storefront.saveProfile(u.id, { contactPhone: str(b, "contactPhone"), whatsapp: str(b, "whatsapp"), district: str(b, "district"), hours: str(b, "hours") });
+  return r.ok ? respond(req, { profile: r.profile }) : catalogFail(req, r);
+}
+
+export async function apiStoreFrontMedia(req: Request): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const fd = await readForm(req);
+  if (fd === TOO_LARGE) return tooLarge(req);
+  if (!fd) return fail(req, 400, "طلب غير صالح.");
+  const kind = String(fd.get("kind") ?? "") as storefront.MediaKind;
+  const r = await storefront.addStoreMedia(u.id, kind, await fromFormFile(fd.get("file")));
+  return r.ok ? respond(req, { media: r.media }, 201) : catalogFail(req, r);
+}
+
+export async function apiStoreFrontMediaDelete(req: Request, mediaId: string): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const r = await storefront.removeStoreMedia(u.id, mediaId);
+  return r.ok ? respond(req, { media: r.media }) : catalogFail(req, r);
+}
+
+export async function apiStoreFrontOffer(req: Request): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const b = await readJson(req);
+  if (!b) return fail(req, 400, "طلب غير صالح.");
+  const r = await storefront.setOffer(u.id, {
+    title: str(b, "title"),
+    percent: typeof b.percent === "number" ? String(b.percent) : str(b, "percent"),
+    scope: str(b, "scope") as storefront.OfferScope,
+    startsOn: str(b, "startsOn"),
+    endsOn: str(b, "endsOn"),
+  });
+  return r.ok ? respond(req, { offer: r.offer }) : catalogFail(req, r);
+}
+
+export async function apiStoreFrontOfferDelete(req: Request): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const r = await storefront.clearOffer(u.id);
+  return r.ok ? respond(req, { ok: true }) : catalogFail(req, r);
+}
+
 // ---------- public store page ----------
 
 export async function apiPublicStore(req: Request, storeId: string): Promise<Response> {
@@ -355,7 +414,15 @@ export async function apiPublicStore(req: Request, storeId: string): Promise<Res
 
 /** Fabric photo bytes. Public while the store is approved; a short cache so a suspension takes effect quickly. */
 export async function apiFabricMedia(req: Request, photoId: string): Promise<Response> {
-  const p = await catalog.readFabricPhoto(photoId);
+  return mediaResponse(req, await catalog.readFabricPhoto(photoId));
+}
+
+/** Store banner, logo or gallery photo bytes, under the same rules as fabric photos. */
+export async function apiStoreMedia(req: Request, mediaId: string): Promise<Response> {
+  return mediaResponse(req, await storefront.readStoreMedia(mediaId));
+}
+
+function mediaResponse(req: Request, p: { bytes: Buffer; mime: string } | null): Response {
   if (!p) return notFound(req);
   const h = new Headers({ "content-type": p.mime, "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" });
   const o = corsOrigin(req);

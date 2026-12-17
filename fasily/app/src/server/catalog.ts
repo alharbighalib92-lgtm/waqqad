@@ -8,6 +8,7 @@ import { toAsciiDigits } from "./digits";
 import { sniffMime, type UploadedFile } from "./files";
 import { stripImageMetadata } from "./image-meta";
 import { DESIGN_OPTIONS, OPTION_BY_CODE, type OptionPart } from "./design-options";
+import { publicStorefront, salePrice, type PublicStorefront } from "./storefront";
 
 /** Store catalogue: fabrics with photos and a full-thobe price (D33), and the tailoring options a store offers. */
 
@@ -207,8 +208,9 @@ export async function setStoreOptions(userId: string, list: { code: string; extr
 }
 
 export type PublicStorePage = {
-  store: { id: string; tradeName: string; city: string; description: string };
-  fabrics: Fabric[];
+  store: { id: string; tradeName: string; city: string; description: string } & Omit<PublicStorefront, "offer">;
+  offer: PublicStorefront["offer"];
+  fabrics: (Fabric & { salePrice: number | null })[];
   options: { code: string; part: OptionPart; name: string; extra: number }[];
 };
 
@@ -218,11 +220,16 @@ export async function getPublicStore(storeId: string): Promise<PublicStorePage |
   const p = await pool.query("select id, trade_name, city, store_description from partners where id = $1 and status = 'approved'", [storeId]);
   const s = p.rows[0];
   if (!s) return null;
-  const fabrics = (await loadFabrics("partner_id = $1 and active", [storeId])).filter((f) => f.photos.length > 0);
+  const front = (await publicStorefront(storeId))!;
+  const { offer, ...look } = front;
+  const fabrics = (await loadFabrics("partner_id = $1 and active", [storeId]))
+    .filter((f) => f.photos.length > 0)
+    .map((f) => ({ ...f, salePrice: salePrice(f.price, offer, f.season) }));
   const o = await pool.query("select option_code, extra_halalas from store_options where partner_id = $1", [storeId]);
   const extra = new Map(o.rows.map((x) => [x.option_code as string, x.extra_halalas as number]));
   return {
-    store: { id: s.id, tradeName: s.trade_name, city: s.city, description: s.store_description },
+    store: { id: s.id, tradeName: s.trade_name, city: s.city, description: s.store_description, ...look },
+    offer,
     fabrics,
     options: DESIGN_OPTIONS.filter((d) => extra.has(d.code)).map((d) => ({ code: d.code, part: d.part, name: d.name, extra: extra.get(d.code)! })),
   };
