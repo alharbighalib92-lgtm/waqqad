@@ -6,9 +6,10 @@ import { color, font, radius } from "./tokens";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "inverse";
-const BG: Record<Variant, string> = { primary: color.ink, secondary: color.linen, ghost: "transparent", danger: color.paper, inverse: color.paper };
-const FG: Record<Variant, string> = { primary: color.paper, secondary: color.ink, ghost: color.ink, danger: color.alert, inverse: color.ink };
+/** `inverse` and `outline` are for ink backgrounds. */
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "inverse" | "outline";
+const BG: Record<Variant, string> = { primary: color.ink, secondary: color.linen, ghost: "transparent", danger: color.paper, inverse: color.paper, outline: "transparent" };
+const FG: Record<Variant, string> = { primary: color.paper, secondary: color.ink, ghost: color.ink, danger: color.alert, inverse: color.ink, outline: color.paper };
 const SIZE = { sm: { height: 40, paddingHorizontal: 16, fontSize: 14.5 }, md: { height: 52, paddingHorizontal: 22, fontSize: 16 }, lg: { height: 58, paddingHorizontal: 28, fontSize: 17 } };
 
 /** The one button. It gives under the finger (spring) and ticks on phones, so every press is felt. */
@@ -65,8 +66,8 @@ export function Button({
           justifyContent: "center",
           flexDirection: "row",
           gap: 8,
-          borderWidth: variant === "danger" ? 1 : 0,
-          borderColor: variant === "danger" ? "rgba(179,38,30,0.35)" : "transparent",
+          borderWidth: variant === "danger" ? 1 : variant === "outline" ? 1.5 : 0,
+          borderColor: variant === "danger" ? "rgba(179,38,30,0.35)" : variant === "outline" ? "rgba(255,255,255,0.4)" : "transparent",
           opacity: disabled ? 0.38 : 1,
         },
         block ? { alignSelf: "stretch" } : { alignSelf: "flex-start" },
