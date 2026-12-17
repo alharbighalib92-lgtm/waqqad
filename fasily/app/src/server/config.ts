@@ -8,6 +8,8 @@ const schema = z.object({
   STORAGE_DIR: z.string().default("./.storage"),
   SESSION_SECRET: z.string().min(1),
   SMS_PROVIDER: z.string().optional(),
+  /** Comma-separated web origins allowed to call /api/v1 from a browser (app web previews). Native apps send none. */
+  APP_ORIGINS: z.string().optional(),
 });
 
 export type AppEnv = z.infer<typeof schema>["APP_ENV"];
@@ -20,6 +22,7 @@ function load() {
     storageDir: env.STORAGE_DIR,
     sessionSecret: env.SESSION_SECRET,
     smsProvider: env.SMS_PROVIDER || null,
+    appOrigins: (env.APP_ORIGINS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
   };
 }
 
