@@ -14,7 +14,7 @@ export default async function OwnerConsoleLayout({ children }: { children: React
   const items = [
     { href: "/owner", label: "نظرة عامة" },
     ...(perms.includes("verification.review") ? [{ href: "/owner/applications", label: "طلبات التسجيل", badge: queue }] : []),
-    ...(perms.includes("staff.manage") ? [{ href: "/owner/staff", label: "الموظفون والصلاحيات" }] : []),
+    ...(user.kind === "owner" ? [{ href: "/owner/staff", label: "الموظفون والصلاحيات" }] : []),
     ...(perms.includes("settings.finance") || perms.includes("settings.operations") ? [{ href: "/owner/settings", label: "الإعدادات" }] : []),
     ...(perms.includes("audit.view") ? [{ href: "/owner/audit", label: "سجل العمليات" }] : []),
   ];

@@ -1,4 +1,5 @@
-import { requirePermission } from "@/server/access";
+import { notFound } from "next/navigation";
+import { requirePortal } from "@/server/access";
 import { PERMISSIONS, PERMISSION_LABELS } from "@/server/access-core";
 import { listStaff } from "@/server/staff";
 import { formatPhone } from "@/server/phone";
@@ -10,13 +11,14 @@ import { CreateStaffForm } from "./CreateStaffForm";
 export const metadata = { title: "الموظفون والصلاحيات" };
 
 export default async function StaffPage() {
-  await requirePermission("staff.manage");
+  const user = await requirePortal("owner");
+  if (user.kind !== "owner") notFound();
   const staff = await listStaff();
   return (
     <div className="space-y-8">
       <div>
         <h1 className="t-title">الموظفون والصلاحيات</h1>
-        <p className="t-body text-thread mt-1">كل صلاحية تُمنح أو تُسحب تُسجَّل باسمك. الصلاحية تُفحص في الخادم، لا بإخفاء الأزرار.</p>
+        <p className="t-body text-thread mt-1">المالك وحده يضيف الموظفين ويمنح الصلاحيات، وكل تغيير يُسجَّل باسمه. الصلاحية تُفحص في الخادم، لا بإخفاء الأزرار.</p>
       </div>
       <Sheet>
         <h2 className="t-head mb-4">موظف جديد</h2>

@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { requirePortal } from "@/server/access";
+import { getSession } from "@/server/session";
+import { stepUpActive, STEP_UP_MINUTES } from "@/server/settings-admin";
 import { can } from "@/server/access-core";
 import { getAllSettings, listSettingHistory } from "@/server/settings";
 import { SETTING_DEFAULTS, type SettingKey } from "@/server/settings-catalog";
@@ -38,6 +40,8 @@ export default async function SettingsPage() {
   const user = await requirePortal("owner");
   const allowed = { finance: await can(user.id, "settings.finance"), operations: await can(user.id, "settings.operations") };
   if (!allowed.finance && !allowed.operations) notFound();
+  const session = await getSession("owner");
+  const verified = await stepUpActive(session?.sessionId ?? "");
   const values = await getAllSettings();
   const history = await listSettingHistory();
   const keys = Object.keys(SETTING_DEFAULTS) as SettingKey[];
@@ -47,6 +51,7 @@ export default async function SettingsPage() {
       <div>
         <h1 className="t-title">الإعدادات</h1>
         <p className="t-body text-thread mt-1">كل رقم في المنصة يُدار من هنا، لا من الكود. أي تغيير يُطبَّق على الطلبات الجديدة فقط، ويُحفظ معه القديم والجديد والوقت ومن غيّره.</p>
+        <p className="t-small mt-2">{verified ? `جلستك موثّقة: لا حاجة لرمز جديد لمدة ${STEP_UP_MINUTES} دقائق من آخر تحقق.` : `يكفي رمز واحد لكل ${STEP_UP_MINUTES} دقائق من التعديلات.`}</p>
       </div>
       {GROUPS.filter((g) => allowed[g.id]).map((g) => (
         <Sheet key={g.id}>
@@ -63,7 +68,7 @@ export default async function SettingsPage() {
                     <p className="t-small">{last ? `آخر تعديل ${fmtDate(last.at)} بواسطة ${last.actorName}` : "القيمة الأولية"}</p>
                   </div>
                   <span className="t-head tabular-nums" data-value>{display(def.unit, values[k])}</span>
-                  <SettingEditor settingKey={k} unit={def.unit} raw={rawFor(def.unit, values[k])} allowEmpty={def.initial === null} />
+                  <SettingEditor settingKey={k} unit={def.unit} raw={rawFor(def.unit, values[k])} allowEmpty={def.initial === null} verified={verified} />
                 </li>
               );
             })}

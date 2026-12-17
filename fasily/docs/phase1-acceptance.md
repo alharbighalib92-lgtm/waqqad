@@ -4,7 +4,7 @@
 **Checklist source:** `01-requirements-and-operating-rules.md` §10.1
 
 **How it was run:**
-- `npx vitest run`: 104/104 tests pass. These are unit tests plus integration tests against a real PostgreSQL database (`fasily_test`).
+- `npx vitest run`: 111/111 tests pass (after the final review fix pass). These are unit tests plus integration tests against a real PostgreSQL database (`fasily_test`).
 - `npm run e2e -- --trace off`: one full browser journey passes. It runs on a separate database (`fasily_e2e`) through the real interface: password, SMS code and file upload.
 
 | # | Acceptance item | Result | Evidence |
@@ -31,3 +31,13 @@
 - A real SMS provider: the development environment shows the code on screen, and production refuses to send a code until a provider is configured.
 - Orders, Mufassal requests, payments and notifications: Phases 2 to 4.
 - The official terms: `/terms` is a clearly labelled operational draft and must be replaced with legal text before launch.
+
+## Final review fixes (before merge)
+
+An independent reviewer read the whole branch. These five findings were fixed, each with a test that failed first:
+
+1. **Critical: one code worked across portals.** A customer sign-in code could complete the owner's sign-in, and the phone number was taken from client-sent state. Now each portal has its own code purpose, and step 2 reads the user from a server-signed challenge in an httpOnly cookie.
+2. **Critical: staff could grant themselves permissions.** Staff with the "manage staff" permission could grant themselves every other permission. Staff management is now the owner's alone (§3, D11), and that permission has been removed.
+3. **Important: approved accounts could change documents without review.** An approved account could replace its CR or freelance document and push the expiry date forward. Uploads are now accepted only while an account is waiting (pending, under review, or documents requested).
+4. **Important: a missing APP_ENV meant development mode.** If APP_ENV was not set, the app fell back to development mode and showed codes on screen. Startup now fails without an explicit APP_ENV.
+5. **Important: settings changes used up the sign-in code budget.** Each code type now has its own send limit, and one verified code covers settings changes in the same session for 10 minutes.

@@ -5,7 +5,8 @@ import { applyMufassal } from "@/server/mufassals";
 import { fromFormFile } from "@/server/files";
 import { createSession, revokeSession } from "@/server/session";
 import type { LoginState } from "@/components/PasswordLoginForm";
-import { passwordLogin, sendApplicantOtp } from "../partner/actions";
+import { sendApplicantOtp } from "../partner/actions";
+import { passwordLoginStep } from "@/server/login-flow";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -44,7 +45,7 @@ export async function applyMufassalAction(fd: FormData) {
 }
 
 export async function mufassalLoginAction(prev: LoginState, fd: FormData): Promise<LoginState> {
-  return passwordLogin("mufassal", prev, fd);
+  return passwordLoginStep("mufassal", prev, fd);
 }
 
 export async function mufassalLogoutAction() {

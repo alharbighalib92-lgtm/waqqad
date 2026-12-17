@@ -6,7 +6,7 @@ export type UserKind = "customer" | "partner" | "mufassal" | "staff" | "owner";
 export type SessionUser = { id: string; kind: UserKind; fullName: string; phone: string };
 
 /** Which kinds of user may hold a session in each portal (D10: portals never share sessions). */
-const PORTAL_KINDS: Record<Portal, UserKind[]> = {
+export const PORTAL_KINDS: Record<Portal, UserKind[]> = {
   customer: ["customer"],
   partner: ["partner"],
   mufassal: ["mufassal"],

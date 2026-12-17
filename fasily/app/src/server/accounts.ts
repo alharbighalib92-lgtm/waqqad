@@ -99,7 +99,9 @@ export async function uploadRequestedDocument(input: {
   );
   const a = acc.rows[0];
   if (!a) return { ok: false, error: "الحساب غير موجود." };
-  if (!["pending", "under_review", "documents_required", "approved"].includes(a.status)) return { ok: false, error: "لا يمكن تعديل المستندات في حالة الحساب الحالية." };
+  // An approved account's documents and expiry dates change only through review: the expiry job (or a reviewer)
+  // moves it to documents_required first. Otherwise a store could push its CR expiry forward with any file.
+  if (!["pending", "under_review", "documents_required"].includes(a.status)) return { ok: false, error: "لا يمكن تعديل المستندات في حالة الحساب الحالية." };
 
   await withTx(async (c) => {
     await c.query("update documents set superseded_at = now() where owner_kind = $1 and owner_id = $2 and doc_type = $3 and superseded_at is null", [
@@ -113,7 +115,6 @@ export async function uploadRequestedDocument(input: {
     );
     if (needsExpiry) await c.query(`update ${TABLE[input.kind]} set ${exp.column} = $1 where id = $2`, [input.expiresOn, a.id]);
     await audit({ actorUserId: input.userId, action: "document.upload", entity: input.kind, entityId: a.id, meta: { docId, docType: input.docType } }, c);
-    // Any change to verified data sends an approved account back to review is a later decision; here only waiting accounts move.
     if (a.status === "documents_required") {
       const u = await c.query(`update ${TABLE[input.kind]} set status = 'under_review', status_reason = null where id = $1 and status = 'documents_required'`, [a.id]);
       if (u.rowCount === 1) {

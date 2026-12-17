@@ -3,9 +3,9 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { LoginState } from "@/components/PasswordLoginForm";
-import { startPasswordLogin, finishPasswordLogin } from "@/server/auth";
+import { passwordLoginStep } from "@/server/login-flow";
 import { latestDevCode } from "@/server/sms";
-import { createSession, getSession, revokeSession } from "@/server/session";
+import { getSession, revokeSession } from "@/server/session";
 import { transition, type AccountKind } from "@/server/accounts";
 import { createStaff, setStaffDisabled, setStaffPermissions } from "@/server/staff";
 import { changeSetting } from "@/server/settings-admin";
@@ -22,16 +22,7 @@ async function me() {
 }
 
 export async function ownerLoginAction(prev: LoginState, fd: FormData): Promise<LoginState> {
-  const kinds = ["owner", "staff"] as const;
-  if (prev.stage === "details") {
-    const r = await startPasswordLogin([...kinds], s(fd, "phone"), s(fd, "password"));
-    if (!r.ok) return { stage: "details", error: r.reason === "locked" ? "محاولات كثيرة خاطئة. حاول بعد 15 دقيقة." : r.reason === "rate_limited" ? "طلبت رموزاً كثيرة. حاول بعد 10 دقائق." : "رقم الجوال أو كلمة المرور غير صحيحة." };
-    return { stage: "code", phone: r.phone, devCode: await latestDevCode(r.phone) };
-  }
-  const r = await finishPasswordLogin([...kinds], prev.phone ?? "", s(fd, "otp"));
-  if (!r.ok) return { ...prev, error: "الرمز غير صحيح أو انتهت صلاحيته." };
-  await createSession(r.userId, "owner");
-  redirect("/owner");
+  return passwordLoginStep("owner", prev, fd);
 }
 
 export async function ownerLogoutAction() {
@@ -93,10 +84,12 @@ export async function sendSettingsCodeAction(): Promise<{ ok: boolean; devCode?:
 }
 
 export async function changeSettingAction(_: DecisionState, fd: FormData): Promise<DecisionState> {
-  const user = await me();
+  const session = await getSession("owner");
+  if (!session) redirect("/owner/login");
+  const user = session.user;
   const key = s(fd, "key");
   if (!isSettingKey(key)) return { error: "إعداد غير معروف." };
-  const r = await changeSetting({ key, raw: s(fd, "value"), actorUserId: user.id, otp: s(fd, "otp") });
+  const r = await changeSetting({ key, raw: s(fd, "value"), actorUserId: user.id, sessionId: session.sessionId, otp: s(fd, "otp") });
   revalidatePath("/owner/settings");
   if (r.ok) return { ok: true };
   return { error: r.error === "forbidden" ? "ليست لديك صلاحية تعديل هذا الإعداد." : r.error === "otp_invalid" ? "رمز التحقق غير صحيح أو انتهت صلاحيته." : "القيمة غير صحيحة." };

@@ -103,6 +103,17 @@ describe("account status machine", () => {
     expect(e.rows[0].e).toBe(newExpiry);
   });
 
+  it("refuses document changes from an approved account, so expiry dates cannot move without review", async () => {
+    const p = await partner();
+    const o = await reviewer();
+    await transition({ kind: "partner", id: p.id, to: "under_review", actorUserId: o });
+    await transition({ kind: "partner", id: p.id, to: "approved", actorUserId: o });
+    const before = (await pool.query("select to_char(cr_expiry,'YYYY-MM-DD') e from partners where id = $1", [p.id])).rows[0].e;
+    const r = await uploadRequestedDocument({ kind: "partner", userId: p.userId, docType: "cr", file: PDF("cr2.pdf"), expiresOn: future(3000) });
+    expect(r).toMatchObject({ ok: false });
+    expect((await pool.query("select to_char(cr_expiry,'YYYY-MM-DD') e from partners where id = $1", [p.id])).rows[0].e).toBe(before);
+  });
+
   it("refuses an expired replacement document", async () => {
     const p = await partner();
     const r = await uploadRequestedDocument({ kind: "partner", userId: p.userId, docType: "cr", file: PDF(), expiresOn: past() });

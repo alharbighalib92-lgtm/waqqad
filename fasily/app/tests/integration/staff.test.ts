@@ -4,6 +4,7 @@ import { createOwner, createStaff, setStaffPermissions, setStaffDisabled } from 
 import { getApplicationDetail, listApplications, overviewCounts } from "@/server/admin";
 import { applyPartner } from "@/server/partners";
 import { resetDb, otpFor, future, PDF } from "../helpers";
+import { PERMISSIONS } from "@/server/access-core";
 
 describe("owner and staff", () => {
   beforeEach(resetDb);
@@ -33,6 +34,19 @@ describe("owner and staff", () => {
     if (!s.ok) throw new Error();
     expect(await createStaff({ fullName: "موظف ثان", phone: "0500000003", password: "Staff2026x" }, s.userId)).toEqual({ ok: false, error: "forbidden" });
     expect(await setStaffPermissions(s.userId, ["staff.manage"], s.userId)).toEqual({ ok: false, error: "forbidden" });
+  });
+
+  it("keeps staff management with the owner alone, even for staff holding every permission", async () => {
+    const o = await createOwner({ fullName: "مالك فصلي", phone: "0500000001", password: "Owner2026x" });
+    if (!o.ok) throw new Error();
+    const s = await createStaff({ fullName: "موظف", phone: "0500000002", password: "Staff2026x" }, o.userId);
+    const t = await createStaff({ fullName: "موظف ثان", phone: "0500000003", password: "Staff2026x" }, o.userId);
+    if (!s.ok || !t.ok) throw new Error();
+    expect(await setStaffPermissions(s.userId, [...PERMISSIONS], o.userId)).toEqual({ ok: true });
+    expect(await createStaff({ fullName: "ثالث", phone: "0500000004", password: "Staff2026x" }, s.userId)).toEqual({ ok: false, error: "forbidden" });
+    expect(await setStaffPermissions(t.userId, ["audit.view"], s.userId)).toEqual({ ok: false, error: "forbidden" });
+    expect(await setStaffDisabled(t.userId, true, s.userId)).toEqual({ ok: false, error: "forbidden" });
+    expect(PERMISSIONS as readonly string[]).not.toContain("staff.manage");
   });
 
   it("never changes the owner through staff functions", async () => {

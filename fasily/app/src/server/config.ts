@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 const schema = z.object({
-  APP_ENV: z.enum(["development", "staging", "production", "test"]).default("development"),
+  // No default: a deploy that forgets APP_ENV must fail to start, never fall back to development behaviour
+  // (which shows SMS codes on screen).
+  APP_ENV: z.enum(["development", "staging", "production", "test"]),
   DATABASE_URL: z.string().min(1),
   STORAGE_DIR: z.string().default("./.storage"),
   SESSION_SECRET: z.string().min(1),

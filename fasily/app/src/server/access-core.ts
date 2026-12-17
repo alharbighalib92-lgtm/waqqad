@@ -3,7 +3,6 @@ import { pool } from "@/db/client";
 export const PERMISSIONS = [
   "verification.review",
   "accounts.suspend",
-  "staff.manage",
   "settings.finance",
   "settings.operations",
   "finance.view_full_iban",
@@ -15,7 +14,6 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const PERMISSION_LABELS: Record<Permission, string> = {
   "verification.review": "مراجعة طلبات التسجيل والتحقق",
   "accounts.suspend": "إيقاف الحسابات وإعادة تفعيلها",
-  "staff.manage": "إدارة الموظفين وصلاحياتهم",
   "settings.finance": "تعديل الإعدادات المالية",
   "settings.operations": "تعديل الإعدادات التشغيلية",
   "finance.view_full_iban": "عرض الآيبان كاملاً",

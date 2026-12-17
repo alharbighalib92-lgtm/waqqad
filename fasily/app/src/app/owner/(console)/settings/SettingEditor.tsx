@@ -7,8 +7,8 @@ import { Input, Select } from "@/components/ui/Field";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { Notice } from "@/components/ui/Notice";
 
-/** Edit one setting: new value + a fresh SMS code. Each code is single-use, so each change asks for one. */
-export function SettingEditor({ settingKey, unit, raw, allowEmpty }: { settingKey: string; unit: string; raw: string; allowEmpty: boolean }) {
+/** Edit one setting: new value + an SMS code, unless this session verified one in the last few minutes. */
+export function SettingEditor({ settingKey, unit, raw, allowEmpty, verified }: { settingKey: string; unit: string; raw: string; allowEmpty: boolean; verified: boolean }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<DecisionState, FormData>(changeSettingAction, {});
   const [code, setCode] = useState<{ sent: boolean; dev?: string | null; error?: string }>({ sent: false });
@@ -33,7 +33,9 @@ export function SettingEditor({ settingKey, unit, raw, allowEmpty }: { settingKe
         </label>
         <div>
           <span className="block text-sm font-semibold mb-2">رمز التحقق</span>
-          {code.sent ? (
+          {verified ? (
+            <p className="h-13 flex items-center t-small">تم التحقق في هذه الجلسة.</p>
+          ) : code.sent ? (
             <OtpInput className="w-full h-13 rounded-[var(--radius-field)] bg-linen text-center text-xl tracking-[0.5em] font-semibold outline-none border border-transparent focus:border-ink" />
           ) : (
             <Button type="button" variant="primary" block disabled={sending} onClick={() => start(async () => {
@@ -49,7 +51,7 @@ export function SettingEditor({ settingKey, unit, raw, allowEmpty }: { settingKe
         <span>أفهم أن التغيير يُطبَّق على الطلبات الجديدة فقط، ولا يغيّر أي طلب قائم.</span>
       </label>
       <div className="flex gap-2">
-        <Button disabled={pending || !code.sent || !confirmed}>حفظ التغيير</Button>
+        <Button disabled={pending || !(verified || code.sent) || !confirmed}>حفظ التغيير</Button>
         <Button type="button" variant="ghost" onClick={() => setOpen(false)}>إغلاق</Button>
       </div>
       {code.error ? <Notice tone="error">{code.error}</Notice> : null}

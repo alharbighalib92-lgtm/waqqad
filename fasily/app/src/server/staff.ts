@@ -3,7 +3,7 @@ import { normalisePhone } from "./phone";
 import { hashPassword, isStrongPassword } from "./password";
 import { audit } from "./audit";
 import { withTx } from "./tx";
-import { can, PERMISSIONS, type Permission } from "./access-core";
+import { PERMISSIONS, type Permission } from "./access-core";
 import { revokeAllSessionsForUser } from "./session-core";
 
 type NewPerson = { fullName: string; phone: string; password: string; email?: string };
@@ -14,6 +14,12 @@ function validate(p: NewPerson): string | null {
   if (!normalisePhone(p.phone)) return "invalid_phone";
   if (!isStrongPassword(p.password)) return "weak_password";
   return null;
+}
+
+/** Spec §3 and D11: only the owner adds staff and grants or withdraws their permissions. No permission delegates this. */
+async function isOwner(userId: string): Promise<boolean> {
+  const r = await pool.query("select 1 from users where id = $1 and kind = 'owner' and disabled_at is null", [userId]);
+  return (r.rowCount ?? 0) > 0;
 }
 
 /** Command-line only (scripts/create-owner.ts). There is exactly one owner (D11). */
@@ -30,7 +36,7 @@ export async function createOwner(p: NewPerson): Promise<Result> {
 }
 
 export async function createStaff(p: NewPerson, actorUserId: string): Promise<Result> {
-  if (!(await can(actorUserId, "staff.manage"))) return { ok: false, error: "forbidden" };
+  if (!(await isOwner(actorUserId))) return { ok: false, error: "forbidden" };
   const err = validate(p);
   if (err) return { ok: false, error: err };
   const phone = normalisePhone(p.phone)!;
@@ -54,7 +60,7 @@ export async function setStaffPermissions(
   permissions: string[],
   actorUserId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!(await can(actorUserId, "staff.manage"))) return { ok: false, error: "forbidden" };
+  if (!(await isOwner(actorUserId))) return { ok: false, error: "forbidden" };
   if (!(await isStaff(userId))) return { ok: false, error: "not_staff" };
   const valid = [...new Set(permissions)].filter((p): p is Permission => (PERMISSIONS as readonly string[]).includes(p));
   await withTx(async (c) => {
@@ -72,7 +78,7 @@ export async function setStaffPermissions(
 }
 
 export async function setStaffDisabled(userId: string, disabled: boolean, actorUserId: string): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (!(await can(actorUserId, "staff.manage"))) return { ok: false, error: "forbidden" };
+  if (!(await isOwner(actorUserId))) return { ok: false, error: "forbidden" };
   if (!(await isStaff(userId))) return { ok: false, error: "not_staff" };
   await pool.query("update users set disabled_at = $2 where id = $1", [userId, disabled ? new Date() : null]);
   if (disabled) await revokeAllSessionsForUser(userId);

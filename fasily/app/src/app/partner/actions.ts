@@ -8,7 +8,6 @@ import { normalisePhone } from "@/server/phone";
 import { issueOtp } from "@/server/otp";
 import { latestDevCode } from "@/server/sms";
 import { pool } from "@/db/client";
-import { startPasswordLogin, finishPasswordLogin } from "@/server/auth";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -54,22 +53,10 @@ export async function applyPartnerAction(fd: FormData) {
 }
 
 import type { LoginState } from "@/components/PasswordLoginForm";
+import { passwordLoginStep } from "@/server/login-flow";
 
 export async function partnerLoginAction(prev: LoginState, fd: FormData): Promise<LoginState> {
-  return passwordLogin("partner", prev, fd);
-}
-
-export async function passwordLogin(portal: "partner" | "mufassal", prev: LoginState, fd: FormData): Promise<LoginState> {
-  if (prev.stage === "details") {
-    const r = await startPasswordLogin([portal], s(fd, "phone"), s(fd, "password"));
-    if (!r.ok)
-      return { stage: "details", error: r.reason === "locked" ? "محاولات كثيرة خاطئة. حاول بعد 15 دقيقة." : r.reason === "rate_limited" ? "طلبت رموزاً كثيرة. حاول بعد 10 دقائق." : "رقم الجوال أو كلمة المرور غير صحيحة." };
-    return { stage: "code", phone: r.phone, devCode: await latestDevCode(r.phone) };
-  }
-  const r = await finishPasswordLogin([portal], prev.phone ?? "", s(fd, "otp"));
-  if (!r.ok) return { ...prev, error: "الرمز غير صحيح أو انتهت صلاحيته." };
-  await createSession(r.userId, portal);
-  redirect(`/${portal}`);
+  return passwordLoginStep("partner", prev, fd);
 }
 
 export async function partnerLogoutAction() {

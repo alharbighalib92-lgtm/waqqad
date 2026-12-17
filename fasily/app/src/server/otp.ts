@@ -3,7 +3,7 @@ import { pool } from "@/db/client";
 import { getSmsProvider } from "./sms";
 import { config } from "./config";
 
-export type OtpPurpose = "register" | "login" | "owner_2fa" | "settings_2fa";
+export type OtpPurpose = "register" | "login" | "partner_login" | "mufassal_login" | "owner_2fa" | "settings_2fa";
 
 const TTL_MINUTES = 5;
 const MAX_ATTEMPTS = 5;
@@ -18,7 +18,8 @@ export async function issueOtp(
   phone: string,
   purpose: OtpPurpose,
 ): Promise<{ ok: true } | { ok: false; reason: "rate_limited" }> {
-  const key = `otp:${phone}`;
+  // Each purpose has its own send budget, so a settings code never eats into a sign-in attempt.
+  const key = `otp:${phone}:${purpose}`;
   const recent = await pool.query(
     "select count(*)::int as n from rate_events where key = $1 and at > now() - make_interval(mins => $2)",
     [key, SEND_WINDOW_MINUTES],
