@@ -13,7 +13,7 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "winter", label: "شتوي" },
 ];
 const PARTS: OptionPart[] = ["collar", "chest", "pocket", "sleeve"];
-const extraText = (h: number) => (h ? `+ ${formatSar(h)}` : "بدون إضافة");
+const extraText = (h: number) => (h ? `إضافة ${formatSar(h)}` : "بدون إضافة");
 
 function BackButton({ inverse }: { inverse?: boolean }) {
   return (
@@ -32,7 +32,7 @@ function BackButton({ inverse }: { inverse?: boolean }) {
 function FabricCard({ f, i, onOpen }: { f: Fabric; i: number; onOpen: () => void }) {
   const reduced = useReducedMotion();
   return (
-    <Animated.View entering={reduced ? undefined : FadeInDown.delay(i * 60).duration(420)} layout={reduced ? undefined : LinearTransition} style={{ flexBasis: "47%", flexGrow: 1 }}>
+    <Animated.View entering={reduced ? undefined : FadeInDown.delay(i * 60).duration(420)} layout={reduced ? undefined : LinearTransition} style={{ width: "48%" }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${f.name}، ${formatSar(f.price)}`} onPress={onOpen} style={({ pressed }) => ({ gap: 8, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
         <View style={{ aspectRatio: 4 / 5, borderRadius: radius.card, overflow: "hidden", backgroundColor: color.linen }}>
           {f.photos[0] ? <Image source={{ uri: mediaUrl(f.photos[0].url) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" /> : null}
@@ -188,7 +188,7 @@ export default function StorePage() {
               <T variant="small" center>{page.fabrics.length ? "جرّب موسماً آخر أو اختر الكل." : "عُد لاحقاً، أو تصفّح متجراً آخر."}</T>
             </View>
           ) : (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 18 }}>
               {fabrics.map((f, i) => (
                 <FabricCard key={f.id} f={f} i={i} onOpen={() => setOpen(f)} />
               ))}

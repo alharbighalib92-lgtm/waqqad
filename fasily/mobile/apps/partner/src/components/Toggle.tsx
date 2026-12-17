@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { I18nManager, Platform, Pressable, View } from "react-native";
-import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { T, color } from "@fasily/ui";
 
 /** An on/off row: the knob slides and the track fills with ink when on. */
@@ -10,7 +10,6 @@ export function Toggle({ label, hint, value, onChange, disabled }: { label: stri
   useEffect(() => {
     p.value = reduced ? (value ? 1 : 0) : withSpring(value ? 1 : 0, { damping: 18, stiffness: 220 });
   }, [value, reduced, p]);
-  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.value, [0, 1], [color.seam, color.ink]) }));
   // Physical anchor + signed translate (as in Segmented): off sits at the start, on slides to the end, like a mirrored iOS switch.
   const rtl = Platform.OS === "web" || I18nManager.isRTL;
   const knob = useAnimatedStyle(() => ({ transform: [{ translateX: (rtl ? -20 : 20) * p.value }] }));
@@ -27,9 +26,9 @@ export function Toggle({ label, hint, value, onChange, disabled }: { label: stri
         <T variant="label">{label}</T>
         {hint ? <T variant="small">{hint}</T> : null}
       </View>
-      <Animated.View style={[{ width: 52, height: 32, borderRadius: 16 }, track]}>
+      <View style={{ width: 52, height: 32, borderRadius: 16, backgroundColor: value ? color.ink : color.seam }}>
         <Animated.View style={[{ position: "absolute", top: 3, [rtl ? "right" : "left"]: 3, width: 26, height: 26, borderRadius: 13, backgroundColor: color.paper }, knob]} />
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }

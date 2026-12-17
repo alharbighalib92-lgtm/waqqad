@@ -45,6 +45,19 @@ const SHEETS = [
       ["m4-status", "حالة الطلب"],
     ],
   },
+  {
+    file: "sheet-store.png",
+    title: "المتجر والأقمشة",
+    note: "sa.fasily.partner → sa.fasily.customer",
+    screens: [
+      ["p6-fabric-editor", "التاجر: إضافة قماش وصوره"],
+      ["p7-fabrics", "التاجر: قائمة الأقمشة"],
+      ["p8-options", "التاجر: خيارات التفصيل"],
+      ["c6-store", "العميل: صفحة المتجر"],
+      ["c6b-store-options", "العميل: خيارات المتجر"],
+      ["c7-fabric-sheet", "العميل: تفاصيل القماش"],
+    ],
+  },
 ];
 
 const html = (s) => `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>

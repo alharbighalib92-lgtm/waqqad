@@ -37,8 +37,8 @@ export function StoreTools() {
   return (
     <Animated.View entering={FadeInDown.delay(120)} style={{ gap: 10 }}>
       <T variant="head">متجرك</T>
-      {row("الأقمشة", counts ? `${counts.fabrics} قماش، ${counts.visible} ظاهر للعملاء` : "أضف أقمشتك وأسعارها", "/catalog", <Icon name="scissors" />)}
-      {row("خيارات التفصيل", counts ? `${counts.options} خياراً مفعّلاً` : "الياقة والصدر والجيب والكم", "/catalog/options", <OptionIcon code="chest_round" size={40} />)}
+      {row("الأقمشة", counts?.fabrics ? `عدد الأقمشة ${counts.fabrics}، الظاهر للعملاء ${counts.visible}` : "أضف أقمشتك وأسعارها", "/catalog", <Icon name="scissors" />)}
+      {row("خيارات التفصيل", counts?.options ? `الخيارات المفعّلة ${counts.options}` : "الياقة والصدر والجيب والكم", "/catalog/options", <OptionIcon code="chest_round" size={40} />)}
     </Animated.View>
   );
 }

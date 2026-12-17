@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Platform, Pressable, TextInput, View } from "react-native";
 import { Redirect } from "expo-router";
 import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, withTiming } from "react-native-reanimated";
 import { Button, Icon, Notice, OptionIcon, Screen, T, color, font, radius } from "@fasily/ui";
@@ -16,7 +16,7 @@ function Tile({ o, pick, onToggle, onExtra }: { o: CatalogOption; pick: Pick; on
     borderWidth: pick.offered ? 2 : 1,
   }));
   return (
-    <Animated.View style={[{ flexBasis: "47%", flexGrow: 1, borderRadius: radius.card, backgroundColor: color.paper, overflow: "hidden" }, ring]}>
+    <Animated.View style={[{ width: "48%", borderRadius: radius.card, backgroundColor: color.paper, overflow: "hidden" }, ring]}>
       <Pressable
         accessibilityRole="checkbox"
         accessibilityState={{ checked: pick.offered }}
@@ -44,7 +44,7 @@ function Tile({ o, pick, onToggle, onExtra }: { o: CatalogOption; pick: Pick; on
             placeholder="0"
             placeholderTextColor={color.chalk}
             accessibilityLabel={`السعر الإضافي لـ ${o.name}`}
-            style={{ flex: 1, fontFamily: font.bodySemi, fontSize: 15, color: color.ink, textAlign: "center", writingDirection: "ltr", padding: 0 }}
+            style={[{ flex: 1, minWidth: 0, width: 0, fontFamily: font.bodySemi, fontSize: 15, color: color.ink, textAlign: "center", writingDirection: "ltr", padding: 0 }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
           />
           <T variant="small">ر.س</T>
         </Animated.View>
@@ -93,7 +93,7 @@ export default function Options() {
         ? PARTS.map((part) => (
             <View key={part} style={{ gap: 10 }}>
               <T variant="head">{PART_LABEL[part]}</T>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 }}>
                 {options
                   .filter((o) => o.part === part)
                   .map((o) => (

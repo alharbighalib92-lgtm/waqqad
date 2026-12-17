@@ -4,6 +4,7 @@ import { OWNER } from "./global-setup";
 import { API, APPS } from "./playwright.config";
 
 const PDF = path.resolve(__dirname, "../../app/tests/e2e/doc.pdf");
+const PHOTOS = [path.resolve(__dirname, "fabric-1.jpg"), path.resolve(__dirname, "fabric-2.jpg")];
 const TRADE = "خياط الأناقة";
 const at = (app: keyof typeof APPS, p = "/") => `http://localhost:${APPS[app]}${p}`;
 
@@ -38,6 +39,24 @@ async function snap(page: Page, name: string, settle = 900) {
   if (!process.env.SHOTS) return;
   await page.waitForTimeout(settle);
   await page.screenshot({ path: path.join(__dirname, "shots", `${name}.png`) });
+}
+
+async function addPhoto(page: Page, file: string, count: number) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "إضافة صورة" }).click();
+  await (await chooser).setFiles(file);
+  await expect(page.getByLabel("صورة القماش")).toHaveCount(count);
+}
+
+async function newFabric(page: Page, f: { name: string; season: string; color: string; material: string; price: string }) {
+  await page.getByRole("button", { name: "إضافة قماش" }).click();
+  await page.getByLabel("اسم القماش").fill(f.name);
+  await page.getByRole("tab", { name: f.season }).click();
+  await page.getByLabel("اللون").fill(f.color);
+  await page.getByLabel("نوع القماش").fill(f.material);
+  await page.getByLabel("السعر (ريال)").fill(f.price);
+  await page.getByRole("button", { name: "حفظ ومتابعة" }).click();
+  await expect(page.getByText("الصور", { exact: true })).toBeVisible();
 }
 
 const next = (page: Page) => page.getByRole("button", { name: "التالي", exact: true }).click();
@@ -142,13 +161,70 @@ test("three separate apps on one server: register, apply, owner approves, store 
   await expect(partner2.getByText("رفع مستند")).toHaveCount(0);
   await snap(partner2, "p5-status-approved");
 
-  // 6. The approved store now appears in the customer app.
+  // 6. The approved store sets up its catalogue: one visible fabric with photos, one left hidden, and options.
+  await partner2.getByRole("button", { name: "الأقمشة", exact: true }).click();
+  await expect(partner2.getByText("لا توجد أقمشة بعد")).toBeVisible();
+  await newFabric(partner2, { name: "ياباني ناعم", season: "صيفي", color: "أبيض", material: "قطن ياباني", price: "٢٥٠" });
+  // A fabric cannot go public without a photo.
+  await expect(partner2.getByRole("switch", { name: "ظاهر للعملاء" })).toBeDisabled();
+  await addPhoto(partner2, PHOTOS[0], 1);
+  await addPhoto(partner2, PHOTOS[1], 2);
+  await partner2.getByRole("switch", { name: "ظاهر للعملاء" }).click();
+  await snap(partner2, "p6-fabric-editor");
+  await partner2.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(partner2.getByText("حُفظ القماش.")).toBeVisible();
+  await partner2.getByRole("button", { name: "رجوع" }).click();
+  await newFabric(partner2, { name: "صوف إنجليزي", season: "شتوي", color: "رمادي", material: "صوف", price: "420.50" });
+  await partner2.getByRole("button", { name: "رجوع" }).click();
+  await expect(partner2.getByText("ياباني ناعم")).toBeVisible();
+  await expect(partner2.getByText("250 ر.س")).toBeVisible();
+  await expect(partner2.getByText("متاح", { exact: true })).toHaveCount(1);
+  await expect(partner2.getByText("مخفي", { exact: true })).toHaveCount(1);
+  await snap(partner2, "p7-fabrics");
+  await partner2.getByRole("button", { name: "رجوع" }).click();
+  await partner2.getByRole("button", { name: "خيارات التفصيل" }).click();
+  await partner2.getByRole("checkbox", { name: "الياقة عادي", exact: true }).click();
+  await partner2.getByRole("checkbox", { name: "الصدر مثلث سحاب", exact: true }).click();
+  await partner2.getByLabel("السعر الإضافي لـ مثلث سحاب", { exact: true }).fill("15");
+  await partner2.getByRole("checkbox", { name: "الجيب دائري جيب قلم", exact: true }).click();
+  await partner2.getByRole("checkbox", { name: "الكم كبك", exact: true }).click();
+  await partner2.getByLabel("السعر الإضافي لـ كبك", { exact: true }).fill("20");
+  await snap(partner2, "p8-options", 600);
+  await partner2.getByRole("button", { name: /^حفظ الخيارات/ }).click();
+  await expect(partner2.getByText("حُفظت خيارات التفصيل.")).toBeVisible();
+
+  // 7. The customer sees the store, its visible fabric with the full price, and the options with extras.
   await customer.goto(at("customer", "/stores"));
   await expect(customer.getByText(TRADE)).toBeVisible();
   await expect(customer.getByText("الرياض")).toBeVisible();
   await snap(customer, "c5-stores-approved");
+  await customer.getByRole("link", { name: `متجر ${TRADE}` }).click();
+  await expect(customer.getByText("ياباني ناعم")).toBeVisible();
+  await expect(customer.getByText("250 ر.س")).toBeVisible();
+  await expect(customer.getByText("صوف إنجليزي")).toHaveCount(0);
+  await expect(customer.getByText("مثلث سحاب")).toBeVisible();
+  await expect(customer.getByText("إضافة 15 ر.س")).toBeVisible();
+  await snap(customer, "c6-store", 1400);
+  await customer.getByText("خيارات التفصيل").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await snap(customer, "c6b-store-options", 600);
+  await customer.getByRole("button", { name: "شتوي" }).click();
+  await expect(customer.getByText("لا أقمشة لهذا الموسم")).toBeVisible();
+  await customer.getByRole("button", { name: "الكل" }).click();
+  await customer.getByRole("button", { name: "ياباني ناعم، 250 ر.س" }).click();
+  await expect(customer.getByText("سعر الثوب مع التفصيل")).toBeVisible();
+  await expect(customer.getByRole("button", { name: "الطلب يفتح قريباً" })).toBeDisabled();
+  await snap(customer, "c7-fabric-sheet", 1000);
+  // The public JSON carries only the visible fabric; its photos load without a session and without EXIF.
+  const storeId = customer.url().split("/store/")[1];
+  const pub = await (await customer.request.get(`${API}/api/v1/stores/${storeId}`)).json();
+  expect(pub.fabrics.map((f: { name: string }) => f.name)).toEqual(["ياباني ناعم"]);
+  expect(pub.fabrics[0].price).toBe(25000);
+  expect(pub.options.find((o: { code: string }) => o.code === "chest_triangle_zip").extra).toBe(1500);
+  const img = await customer.request.get(`${API}${pub.fabrics[0].photos[0].url}`);
+  expect(img.status()).toBe(200);
+  expect(img.headers()["content-type"]).toBe("image/jpeg");
 
-  // 7. Mufassal app: the six-step application; a bad national ID comes back to step 1 from the server.
+  // 8. Mufassal app: the six-step application; a bad national ID comes back to step 1 from the server.
   const muf = await fresh(browser);
   await muf.goto(at("mufassal"));
   await snap(muf, "m1-welcome", 3200);
@@ -188,7 +264,7 @@ test("three separate apps on one server: register, apply, owner approves, store 
   await snap(muf, "m4-status");
   await expect(muf.getByText("تحت المراجعة").first()).toBeVisible();
 
-  // 8. A Mufassal session token does not open the partner API, and the stores list never leaks pending ones.
+  // 9. A Mufassal session token does not open the partner API, and the stores list never leaks pending ones.
   const mufToken = await muf.evaluate(() => localStorage.getItem("fasily.mufassal.session"));
   expect(mufToken).toBeTruthy();
   const cross = await muf.request.get(`${API}/api/v1/partner/me`, { headers: { authorization: `Bearer ${mufToken}` } });
