@@ -1,0 +1,46 @@
+import type { ApiResult, ApplicantAccount, ApplicantPortal, CustomerProfile, Store } from "./types";
+
+/** The FASILY server. Set EXPO_PUBLIC_API_URL per build; the default suits a local development server. */
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000").replace(/\/$/, "");
+
+async function call<T>(path: string, init: { json?: unknown; form?: FormData; token?: string | null } = {}): Promise<ApiResult<T>> {
+  const headers: Record<string, string> = {};
+  let body: string | FormData | undefined;
+  if (init.json !== undefined) {
+    headers["content-type"] = "application/json";
+    body = JSON.stringify(init.json);
+  } else if (init.form) body = init.form;
+  if (init.token) headers.authorization = `Bearer ${init.token}`;
+  try {
+    const r = await fetch(`${API_URL}/api/v1/${path}`, { method: body === undefined ? "GET" : "POST", headers, body });
+    const data = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!r.ok) {
+      const errors = data.errors as Record<string, string> | undefined;
+      return { ok: false, status: r.status, error: (data.error as string) ?? (errors ? "راجع الحقول المظللة." : "تعذّر إتمام الطلب. حاول مرة أخرى."), errors };
+    }
+    return { ok: true, data: data as T };
+  } catch {
+    return { ok: false, status: 0, error: "لا يوجد اتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى." };
+  }
+}
+
+type Sent = { ok: true; phone: string; devCode: string | null };
+
+export const api = {
+  stores: () => call<{ stores: Store[] }>("stores"),
+  logout: (token: string) => call<{ ok: true }>("session/logout", { json: {}, token }),
+  customer: {
+    sendCode: (phone: string, purpose: "register" | "login") => call<Sent>("customer/otp", { json: { phone, purpose } }),
+    register: (b: { fullName: string; phone: string; email?: string; otp: string }) => call<{ token: string }>("customer/register", { json: b }),
+    login: (phone: string, otp: string) => call<{ token: string }>("customer/login", { json: { phone, otp } }),
+    me: (token: string) => call<{ profile: CustomerProfile }>("customer/me", { token }),
+  },
+  applicant: (portal: ApplicantPortal) => ({
+    sendCode: (phone: string) => call<Sent>(`${portal}/apply-otp`, { json: { phone } }),
+    apply: (form: FormData) => call<{ token: string }>(`${portal}/apply`, { form }),
+    login: (phone: string, password: string) => call<{ challenge: string; phone: string; devCode: string | null }>(`${portal}/login`, { json: { phone, password } }),
+    verify: (challenge: string, otp: string) => call<{ token: string }>(`${portal}/login/verify`, { json: { challenge, otp } }),
+    me: (token: string) => call<{ account: ApplicantAccount; user: { fullName: string; phone: string } }>(`${portal}/me`, { token }),
+    upload: (form: FormData, token: string) => call<{ ok: true }>(`${portal}/documents`, { form, token }),
+  }),
+};
