@@ -8,6 +8,8 @@ export async function resetDb() {
   );
   const names = r.rows.map((x) => `"${x.tablename}"`).join(", ");
   if (names) await pool.query(`truncate ${names} restart identity cascade`);
+  // Standalone sequences are not owned by a table, so TRUNCATE ... RESTART IDENTITY leaves them running.
+  await pool.query("alter sequence customer_no_seq restart with 1");
   await seedSettings();
 }
 
