@@ -1,4 +1,4 @@
-import type { ApiResult, ApplicantAccount, ApplicantPortal, CatalogOption, CustomerProfile, Fabric, FabricInput, PublicStorePage, Store } from "./types";
+import type { ApiResult, ApplicantAccount, ApplicantPortal, CatalogOption, CustomerProfile, Fabric, FabricInput, MediaKind, PublicStorePage, Store, StoreFront, StoreMedia, StoreOffer, StoreOfferInput, StoreProfile } from "./types";
 
 /** The FASILY server. Set EXPO_PUBLIC_API_URL per build; the default suits a local development server. */
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -38,6 +38,15 @@ export const api = {
     addPhoto: (id: string, form: FormData) => call<{ fabric: Fabric }>(`store/fabrics/${id}/photos`, { form, token }),
     removePhoto: (id: string, photoId: string) => call<{ fabric: Fabric }>(`store/fabrics/${id}/photos/${photoId}/delete`, { json: {}, token }),
     setOptions: (options: { code: string; extra: string }[]) => call<{ ok: true }>("store/options", { json: { options }, token }),
+    front: () => call<StoreFront>("store/front", { token }),
+    saveFrontProfile: (p: { contactPhone: string; whatsapp: string; district: string; hours: string }) => call<{ profile: StoreProfile }>("store/front/profile", { json: p, token }),
+    addFrontMedia: (kind: MediaKind, form: FormData) => {
+      form.set("kind", kind);
+      return call<{ media: StoreMedia[] }>("store/front/media", { form, token });
+    },
+    removeFrontMedia: (id: string) => call<{ media: StoreMedia[] }>(`store/front/media/${id}/delete`, { json: {}, token }),
+    setOffer: (o: StoreOfferInput) => call<{ offer: StoreOffer }>("store/front/offer", { json: o, token }),
+    clearOffer: () => call<{ ok: true }>("store/front/offer/delete", { json: {}, token }),
   }),
   logout: (token: string) => call<{ ok: true }>("session/logout", { json: {}, token }),
   customer: {

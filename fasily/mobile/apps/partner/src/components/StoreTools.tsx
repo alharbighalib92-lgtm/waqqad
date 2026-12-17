@@ -17,7 +17,7 @@ export function StoreTools() {
       });
     }, [token]),
   );
-  const row = (title: string, sub: string, href: "/catalog" | "/catalog/options", icon: React.ReactNode) => (
+  const row = (title: string, sub: string, href: "/catalog" | "/catalog/options" | "/storefront", icon: React.ReactNode) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
@@ -37,6 +37,7 @@ export function StoreTools() {
   return (
     <Animated.View entering={FadeInDown.delay(120)} style={{ gap: 10 }}>
       <T variant="head">متجرك</T>
+      {row("واجهة المتجر", "البنر والشعار والصور والتواصل والعروض", "/storefront", <Icon name="store" />)}
       {row("الأقمشة", counts?.fabrics ? `عدد الأقمشة ${counts.fabrics}، الظاهر للعملاء ${counts.visible}` : "أضف أقمشتك وأسعارها", "/catalog", <Icon name="scissors" />)}
       {row("خيارات التفصيل", counts?.options ? `الخيارات المفعّلة ${counts.options}` : "الياقة والصدر والجيب والكم", "/catalog/options", <OptionIcon code="chest_round" size={40} />)}
     </Animated.View>

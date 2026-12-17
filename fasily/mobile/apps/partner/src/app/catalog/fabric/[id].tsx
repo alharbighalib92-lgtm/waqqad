@@ -1,28 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Image, Platform, Pressable, View } from "react-native";
+import { Image, Pressable, View } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 import { Button, Card, Field, Icon, Notice, Screen, Segmented, T, color, radius } from "@fasily/ui";
 import { api, appendFile, mediaUrl, riyalsText, useSession, type Fabric, type FabricInput, type PickedFile, type Season } from "@fasily/api";
 import { TopBar } from "../../../components/TopBar";
 import { Toggle } from "../../../components/Toggle";
+import { pickPhoto, PHOTO_ERROR } from "../../../photos";
 
 const MAX_PHOTOS = 4;
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-// Long edge of the uploaded photo: sharp on a phone, a few hundred KB instead of a full camera file.
-const MAX_EDGE = 1800;
-
-/** Re-encodes the chosen photo as an upright JPEG no larger than MAX_EDGE, so camera photos fit the limit. */
-async function preparePhoto(a: ImagePicker.ImagePickerAsset): Promise<PickedFile> {
-  const ctx = ImageManipulator.manipulate(a.uri);
-  if (Math.max(a.width, a.height) > MAX_EDGE) ctx.resize(a.width >= a.height ? { width: MAX_EDGE } : { height: MAX_EDGE });
-  const out = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
-  if (Platform.OS !== "web") return { uri: out.uri, name: "photo.jpg", mimeType: "image/jpeg" };
-  const blob = await (await fetch(out.uri)).blob();
-  return { uri: out.uri, name: "photo.jpg", mimeType: "image/jpeg", size: blob.size, file: new File([blob], "photo.jpg", { type: "image/jpeg" }) };
-}
 const SEASONS: { value: Season; label: string }[] = [
   { value: "summer", label: "صيفي" },
   { value: "winter", label: "شتوي" },
@@ -88,32 +74,22 @@ export default function FabricEditor() {
   const addPhoto = async () => {
     if (!store || !fabric) return;
     setMsg(null);
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      quality: 1, // compressed once, in preparePhoto
-      // iOS hands HEIC photos over as JPEG in this mode; preparePhoto re-encodes everything as JPEG anyway.
-      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
-    });
-    if (res.canceled || !res.assets[0]) return;
-    setBusy("photo");
-    let photo: PickedFile;
+    let photo: PickedFile | null;
     try {
-      photo = await preparePhoto(res.assets[0]);
-    } catch {
-      setBusy(null);
-      return setMsg({ tone: "error", text: "تعذّرت قراءة الصورة. جرّب صورة أخرى." });
+      photo = await pickPhoto();
+    } catch (e) {
+      return setMsg({ tone: "error", text: PHOTO_ERROR[(e as Error).message] ?? PHOTO_ERROR.unreadable });
     }
-    if ((photo.size ?? 0) > MAX_PHOTO_BYTES) {
-      setBusy(null);
-      return setMsg({ tone: "error", text: "حجم الصورة أكبر من 5 م.ب." });
-    }
+    if (!photo) return;
     const fd = new FormData();
     appendFile(fd, "file", photo);
+    setBusy("photo");
     const r = await store.addPhoto(fabric.id, fd);
     setBusy(null);
     if (!r.ok) return setMsg({ tone: "error", text: r.error });
     setFabric(r.data.fabric);
   };
+
 
   const removePhoto = async (photoId: string) => {
     if (!store || !fabric) return;

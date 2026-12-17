@@ -26,3 +26,7 @@ export const riyalsText = (halalas: number) => (halalas % 100 ? (halalas / 100).
 
 export const SEASON_LABEL = { summer: "صيفي", winter: "شتوي", all: "لكل المواسم" } as const;
 export const PART_LABEL = { collar: "الياقة", chest: "الصدر", pocket: "الجيب", sleeve: "الكم" } as const;
+export const OFFER_SCOPE_LABEL = { all: "كل الأقمشة", summer: "الأقمشة الصيفية", winter: "الأقمشة الشتوية" } as const;
+/** "خصم 20% على الأقمشة الصيفية حتى 2026-12-31" */
+export const offerLine = (o: { percent: number; scope: keyof typeof OFFER_SCOPE_LABEL; endsOn: string }) =>
+  `خصم ${o.percent}% على ${OFFER_SCOPE_LABEL[o.scope]} حتى ${o.endsOn}`;
