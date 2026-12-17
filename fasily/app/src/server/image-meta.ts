@@ -10,9 +10,20 @@ export function stripImageMetadata(bytes: Buffer): Buffer | null {
 }
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-// APP1 (EXIF, XMP), APP13 (IPTC/Photoshop), COM (comment).
-const JPEG_DROP = new Set([0xe1, 0xed, 0xfe]);
 const PNG_DROP = new Set(["eXIf", "tEXt", "iTXt", "zTXt", "tIME"]);
+
+/**
+ * Application segments are dropped unless they are needed to draw the image (allowlist): APP0 JFIF,
+ * APP2 ICC colour profile and APP14 Adobe colour transform. EXIF/XMP (APP1), MPF (APP2) and vendor
+ * segments all go.
+ */
+function keepAppSegment(marker: number, payload: Buffer): boolean {
+  const tag = (s: string) => payload.subarray(0, s.length).toString("latin1") === s;
+  if (marker === 0xe0) return tag("JFIF\0");
+  if (marker === 0xe2) return tag("ICC_PROFILE\0");
+  if (marker === 0xee) return tag("Adobe");
+  return false;
+}
 
 function stripJpeg(b: Buffer): Buffer | null {
   const out: Buffer[] = [b.subarray(0, 2)];
@@ -22,12 +33,8 @@ function stripJpeg(b: Buffer): Buffer | null {
     while (b[i + 1] === 0xff) i++; // fill bytes
     const marker = b[i + 1];
     if (marker === undefined) return null;
-    if (marker === 0xda) {
-      // Start of scan: the rest is image data up to the end marker.
-      out.push(b.subarray(i));
-      return Buffer.concat(out);
-    }
     if (marker === 0xd9) {
+      // End of image: anything after it (a second image, a motion-photo video, vendor trailers) is dropped.
       out.push(b.subarray(i, i + 2));
       return Buffer.concat(out);
     }
@@ -39,8 +46,26 @@ function stripJpeg(b: Buffer): Buffer | null {
     if (i + 4 > b.length) return null;
     const len = b.readUInt16BE(i + 2);
     if (len < 2 || i + 2 + len > b.length) return null;
-    if (!JPEG_DROP.has(marker)) out.push(b.subarray(i, i + 2 + len));
+    const isApp = marker >= 0xe0 && marker <= 0xef;
+    const drop = marker === 0xfe || (isApp && !keepAppSegment(marker, b.subarray(i + 4, i + 2 + len)));
+    if (!drop) out.push(b.subarray(i, i + 2 + len));
     i += 2 + len;
+    if (marker === 0xda) {
+      // Entropy-coded data runs to the next marker; FF00 (stuffed byte) and restart markers belong to it.
+      // Segments after it (more scans, tables, or metadata between progressive scans) go round the loop again.
+      let j = i;
+      while (j < b.length) {
+        if (b[j] === 0xff) {
+          const n = b[j + 1];
+          if (n === undefined) return null;
+          if (n !== 0x00 && n !== 0xff && !(n >= 0xd0 && n <= 0xd7)) break;
+        }
+        j++;
+      }
+      if (j >= b.length) return null; // the file ends inside the image data
+      out.push(b.subarray(i, j));
+      i = j;
+    }
   }
   return null;
 }

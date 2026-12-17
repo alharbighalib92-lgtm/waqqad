@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
+import fs from "node:fs";
 import path from "node:path";
 import { OWNER } from "./global-setup";
 import { API, APPS } from "./playwright.config";
@@ -168,6 +169,28 @@ test("three separate apps on one server: register, apply, owner approves, store 
   // A fabric cannot go public without a photo.
   await expect(partner2.getByRole("switch", { name: "ظاهر للعملاء" })).toBeDisabled();
   await addPhoto(partner2, PHOTOS[0], 1);
+  // A full-resolution camera photo (over the server's 5 MB limit) is shrunk on the phone before upload.
+  const big = path.join(test.info().outputDir, "camera-photo.jpg");
+  const b64 = await partner2.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 4000;
+    c.height = 3000;
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(c.width, c.height);
+    for (let k = 0; k < img.data.length; k++) img.data[k] = (k * 2654435761) >>> 24;
+    g.putImageData(img, 0, 0);
+    const blob: Blob = await new Promise((r) => c.toBlob((x) => r(x!), "image/jpeg", 0.97));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let k = 0; k < bytes.length; k += 0x8000) bin += String.fromCharCode(...bytes.subarray(k, k + 0x8000));
+    return btoa(bin);
+  });
+  fs.mkdirSync(path.dirname(big), { recursive: true });
+  fs.writeFileSync(big, Buffer.from(b64, "base64"));
+  expect(fs.statSync(big).size).toBeGreaterThan(5 * 1024 * 1024);
+  await addPhoto(partner2, big, 2);
+  await partner2.getByRole("button", { name: "حذف الصورة" }).last().click();
+  await expect(partner2.getByLabel("صورة القماش")).toHaveCount(1);
   await addPhoto(partner2, PHOTOS[1], 2);
   await partner2.getByRole("switch", { name: "ظاهر للعملاء" }).click();
   await snap(partner2, "p6-fabric-editor");
