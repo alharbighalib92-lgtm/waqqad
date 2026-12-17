@@ -69,7 +69,8 @@ export function ApplyWizard({ config }: { config: ApplicantAppConfig }) {
     setBusy(true);
     setBanner(null);
     const fd = new FormData();
-    for (const [k, v] of Object.entries(values)) fd.append(k, k === "nationalAddress" || k === "iban" ? latinDigits(v).toUpperCase() : latinDigits(v));
+    // The password goes exactly as typed; the server makes its digits ASCII when it hashes and when it checks.
+    for (const [k, v] of Object.entries(values)) fd.append(k, k === "password" ? v : k === "nationalAddress" || k === "iban" ? latinDigits(v).toUpperCase() : latinDigits(v));
     for (const [k, f] of Object.entries(files)) appendFile(fd, k, f);
     if (terms) fd.append("terms", "on");
     const r = await api.applicant(portal).apply(fd);

@@ -26,7 +26,10 @@ async function pick(page: Page, label: string, item: string) {
 async function attach(page: Page, label: string) {
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: `اختر ملف ${label}` }).click();
-  await (await chooser).setFiles(PDF);
+  const fc = await chooser;
+  // Offer only what the server accepts (PDF, JPEG, PNG), so nobody fills six steps to be refused at the end.
+  expect(await fc.element().getAttribute("accept")).not.toMatch(/heic|webp/i);
+  await fc.setFiles(PDF);
   await expect(page.getByRole("button", { name: new RegExp(`^${label}: doc\\.pdf`) })).toBeVisible();
 }
 
@@ -73,7 +76,8 @@ test("three separate apps on one server: register, apply, owner approves, store 
   await partner.getByLabel("اسم صاحب المنشأة").fill("سالم التاجر");
   await verifyPhone(partner, "0557778899");
   await partner.getByLabel("البريد الإلكتروني").fill("salem@example.com");
-  await partner.getByLabel("كلمة المرور").fill("Tailor2026");
+  // Typed on an Arabic keyboard: the same keystrokes must sign in later.
+  await partner.getByLabel("كلمة المرور").fill("Tailor٢٠٢٦");
   await snap(partner, "p2-step1", 400);
   await next(partner);
   await partner.getByLabel("الاسم التجاري").fill(TRADE);
@@ -129,7 +133,7 @@ test("three separate apps on one server: register, apply, owner approves, store 
   await partner2.getByLabel("كلمة المرور").fill("wrong-pass1");
   await partner2.getByRole("button", { name: "متابعة" }).click();
   await expect(partner2.getByText("رقم الجوال أو كلمة المرور غير صحيحة.")).toBeVisible();
-  await partner2.getByLabel("كلمة المرور").fill("Tailor2026");
+  await partner2.getByLabel("كلمة المرور").fill("Tailor٢٠٢٦");
   await partner2.getByRole("button", { name: "متابعة" }).click();
   await partner2.getByLabel("رمز التحقق").fill(await devCode(partner2));
   await partner2.getByRole("button", { name: "دخول" }).click();

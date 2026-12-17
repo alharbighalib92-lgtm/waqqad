@@ -158,4 +158,29 @@ describe("API v1 for the mobile apps", () => {
     expect(pre.status).toBe(204);
     expect(pre.headers.get("access-control-allow-headers")).toMatch(/authorization/i);
   });
+
+  it("refuses an upload body over the size limit before reading it all", async () => {
+    const fd = new FormData();
+    fd.set("cr", new File([new Uint8Array(46 * 1024 * 1024)], "big.pdf", { type: "application/pdf" }));
+    const r = await api.apiApplicantApply(req(fd), "partner");
+    expect(r.status).toBe(413);
+    expect((await json(r)).error).toMatch(/أكبر/);
+  });
+
+  it("caps code requests from one client across many phone numbers", async () => {
+    const from = (phone: string) => {
+      const r = req({ phone, purpose: "register" });
+      r.headers.set("x-forwarded-for", "203.0.113.7, 10.0.0.1");
+      return r;
+    };
+    for (let i = 0; i < 30; i++) expect((await api.apiCustomerOtp(from(`05500001${String(i).padStart(2, "0")}`))).status).toBe(200);
+    expect((await api.apiCustomerOtp(from("0550000199"))).status).toBe(429);
+    const appl = req({ phone: "0550000198" });
+    appl.headers.set("x-forwarded-for", "203.0.113.7");
+    expect((await api.apiApplicantOtp(appl, "partner")).status).toBe(429);
+    // Another client is not affected.
+    const other = req({ phone: "0550000197", purpose: "register" });
+    other.headers.set("x-forwarded-for", "198.51.100.4");
+    expect((await api.apiCustomerOtp(other)).status).toBe(200);
+  });
 });

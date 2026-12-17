@@ -3,6 +3,7 @@
  * so route files stay one line and tests call handlers directly. Auth is `Authorization: Bearer <session token>`,
  * scoped to one portal: a store's token is worthless on the Mufassal or customer endpoints.
  */
+import { pool } from "@/db/client";
 import { config } from "./config";
 import { issueOtp } from "./otp";
 import { latestDevCode } from "./sms";
@@ -74,12 +75,51 @@ async function readJson(req: Request): Promise<Record<string, unknown> | null> {
   }
 }
 
-async function readForm(req: Request): Promise<FormData | null> {
+/** Same cap as the website's server actions (next.config bodySizeLimit): a few 10 MB documents plus fields. */
+const MAX_FORM_BYTES = 45 * 1024 * 1024;
+const TOO_LARGE = "too_large" as const;
+
+/** Reads a multipart body, stopping as soon as it passes the cap, whatever Content-Length claims. */
+async function readForm(req: Request): Promise<FormData | null | typeof TOO_LARGE> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_FORM_BYTES) return TOO_LARGE;
+  if (!req.body) return null;
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    return await req.formData();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_FORM_BYTES) {
+        await reader.cancel();
+        return TOO_LARGE;
+      }
+      chunks.push(value);
+    }
+    const body = Buffer.concat(chunks);
+    return await new Response(body, { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData();
   } catch {
     return null;
   }
+}
+
+const tooLarge = (req: Request) => fail(req, 413, "حجم الطلب أكبر من المسموح. ارفع ملفات أصغر من 10 م.ب لكل مستند.");
+
+/** Client address as the hosting proxy reports it (first X-Forwarded-For hop). */
+function clientIp(req: Request): string {
+  return (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "unknown";
+}
+
+/** Code requests per client address, on top of the per-phone limit, so one script cannot cycle through numbers. */
+const IP_OTP_MAX = 30;
+const IP_OTP_WINDOW_MINUTES = 10;
+async function clientOtpAllowed(req: Request): Promise<boolean> {
+  const key = `otpip:${clientIp(req)}`;
+  const r = await pool.query("select count(*)::int as n from rate_events where key = $1 and at > now() - make_interval(mins => $2)", [key, IP_OTP_WINDOW_MINUTES]);
+  if (r.rows[0].n >= IP_OTP_MAX) return false;
+  await pool.query("insert into rate_events (key) values ($1)", [key]);
+  return true;
 }
 
 const str = (o: Record<string, unknown>, k: string) => (typeof o[k] === "string" ? (o[k] as string).trim() : "");
@@ -120,6 +160,7 @@ export async function apiCustomerOtp(req: Request): Promise<Response> {
   const exists = await customerExists(phone);
   if (purpose === "register" && exists) return fail(req, 409, "هذا الرقم مسجّل لدينا. سجّل الدخول بدلاً من ذلك.");
   if (purpose === "login" && !exists) return fail(req, 404, "لا يوجد حساب بهذا الرقم. أنشئ حساباً جديداً.");
+  if (!(await clientOtpAllowed(req))) return fail(req, 429, tooMany);
   const sent = await issueOtp(phone, purpose);
   if (!sent.ok) return fail(req, 429, tooMany);
   return respond(req, { ok: true, phone, devCode: await latestDevCode(phone) });
@@ -156,6 +197,7 @@ export async function apiApplicantOtp(req: Request, portal: string): Promise<Res
   if (!isApplicant(portal)) return notFound(req);
   const b = await readJson(req);
   if (!b) return fail(req, 400, "طلب غير صالح.");
+  if (!(await clientOtpAllowed(req))) return fail(req, 429, tooMany);
   const r = await sendApplicantCode(portal, str(b, "phone"));
   if (!r.ok) return fail(req, r.status, r.error);
   return respond(req, { ok: true, phone: r.phone, devCode: r.devCode });
@@ -164,6 +206,7 @@ export async function apiApplicantOtp(req: Request, portal: string): Promise<Res
 export async function apiApplicantApply(req: Request, portal: string): Promise<Response> {
   if (!isApplicant(portal)) return notFound(req);
   const fd = await readForm(req);
+  if (fd === TOO_LARGE) return tooLarge(req);
   if (!fd) return fail(req, 400, "طلب غير صالح.");
   const r = portal === "partner" ? await applyPartnerFromForm(fd) : await applyMufassalFromForm(fd);
   if (!r.ok) return respond(req, { errors: r.errors }, 400);
@@ -216,6 +259,7 @@ export async function apiApplicantDocuments(req: Request, portal: string): Promi
   const u = await bearer(req, portal);
   if (!u) return unauthorized(req);
   const fd = await readForm(req);
+  if (fd === TOO_LARGE) return tooLarge(req);
   if (!fd) return fail(req, 400, "طلب غير صالح.");
   const r = await handleUpload(portal, u.id, fd);
   return "ok" in r && r.ok ? respond(req, { ok: true }) : fail(req, 400, (r as { error: string }).error);

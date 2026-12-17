@@ -5,7 +5,8 @@ import { Icon, T, color, radius } from "@fasily/ui";
 import { MAX_DOC_MB, type PickedFile } from "@fasily/api";
 import { formatSize } from "./digits";
 
-const TYPES = ["application/pdf", "image/jpeg", "image/png", "image/heic", "image/webp"];
+// Exactly what the server accepts (it checks the bytes too). iPhone HEIC photos must be exported as JPEG first.
+const TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
 /** A stitched drop-zone: tap to choose a PDF or photo; once chosen, the seam closes and a tick pops in. */
 export function FileField({ label, hint, optional, value, onChange, error }: { label: string; hint?: string; optional?: boolean; value: PickedFile | null; onChange: (f: PickedFile | null, error?: string) => void; error?: string }) {
