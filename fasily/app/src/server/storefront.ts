@@ -16,7 +16,10 @@ export type StoreMedia = { id: string; kind: MediaKind; url: string };
 export type StoreProfile = { contactPhone: string | null; whatsapp: string | null; district: string | null; hours: string | null };
 export type ProfileInput = { contactPhone?: string; whatsapp?: string; district?: string; hours?: string };
 export type OfferScope = "all" | "summer" | "winter";
-export type StoreOffer = { title: string; percent: number; scope: OfferScope; startsOn: string; endsOn: string };
+/** scheduled: starts after today; unseen: within its dates but no visible fabric falls under it;
+ *  live: customers see it today; ended: its last day has passed (Riyadh dates). */
+export type OfferState = "scheduled" | "unseen" | "live" | "ended";
+export type StoreOffer = { title: string; percent: number; scope: OfferScope; startsOn: string; endsOn: string; state: OfferState };
 export type OfferInput = { title: string; percent: string; scope: OfferScope; startsOn: string; endsOn: string };
 export type PublicStorefront = {
   bannerUrl: string | null;
@@ -32,6 +35,12 @@ const MAX_GALLERY = 8;
 const CONTACT = /^(05\d{8}|01\d{8}|9200\d{5}|800\d{7})$/;
 const WHATSAPP = /^05\d{8}$/;
 const TODAY = "(now() at time zone 'Asia/Riyadh')::date";
+/** SQL condition on offer row `o`: the store has a visible fabric (active, with a photo) the offer discounts. */
+export const OFFER_COVERS_A_FABRIC = `exists (select 1 from fabrics f where f.partner_id = o.partner_id and f.active
+  and (o.scope = 'all' or f.season::text = o.scope::text)
+  and exists (select 1 from fabric_photos ph where ph.fabric_id = f.id))`;
+/** SQL condition on offer row `o`: customers see it today. */
+export const OFFER_IS_LIVE = `o.starts_on <= ${TODAY} and o.ends_on >= ${TODAY} and ${OFFER_COVERS_A_FABRIC}`;
 
 export function storeMediaDir() {
   return path.resolve(process.cwd(), config().storageDir, "media", "stores");
@@ -49,11 +58,16 @@ async function loadProfile(storeId: string): Promise<StoreProfile> {
   return { contactPhone: x?.contact_phone ?? null, whatsapp: x?.whatsapp ?? null, district: x?.district ?? null, hours: x?.hours ?? null };
 }
 
-const iso = (d: Date | string) => (typeof d === "string" ? d : d.toISOString().slice(0, 10));
 async function loadOffer(storeId: string): Promise<StoreOffer | null> {
-  const r = await pool.query("select title, percent, scope, starts_on::text, ends_on::text from store_offers where partner_id = $1", [storeId]);
+  const r = await pool.query(
+    `select o.title, o.percent, o.scope, o.starts_on::text, o.ends_on::text,
+       case when o.starts_on > ${TODAY} then 'scheduled' when o.ends_on < ${TODAY} then 'ended'
+            when ${OFFER_COVERS_A_FABRIC} then 'live' else 'unseen' end as state
+     from store_offers o where o.partner_id = $1`,
+    [storeId],
+  );
   const x = r.rows[0];
-  return x ? { title: x.title, percent: x.percent, scope: x.scope, startsOn: iso(x.starts_on), endsOn: iso(x.ends_on) } : null;
+  return x ? { title: x.title, percent: x.percent, scope: x.scope, startsOn: x.starts_on, endsOn: x.ends_on, state: x.state } : null;
 }
 
 export async function getStorefront(userId: string): Promise<{ ok: true; profile: StoreProfile; media: StoreMedia[]; offer: StoreOffer | null } | Fail> {
@@ -180,10 +194,10 @@ export function salePrice(price: number, offer: { percent: number; scope: OfferS
   return Math.round((price * (100 - offer.percent)) / 100);
 }
 
-/** The offer visitors see today, if any (approved stores only — callers check). */
+/** The offer visitors see today: between its dates and discounting at least one visible fabric (approved stores only — callers check). */
 export async function liveOffer(storeId: string): Promise<PublicStorefront["offer"]> {
   const r = await pool.query(
-    `select title, percent, scope, ends_on::text from store_offers where partner_id = $1 and starts_on <= ${TODAY} and ends_on >= ${TODAY}`,
+    `select o.title, o.percent, o.scope, o.ends_on::text from store_offers o where o.partner_id = $1 and ${OFFER_IS_LIVE}`,
     [storeId],
   );
   const x = r.rows[0];

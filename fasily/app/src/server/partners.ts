@@ -6,6 +6,7 @@ import { isNotExpired, isValidCr, isValidIban, normaliseDigits, normaliseIban } 
 import { checkUpload, saveDocument, type UploadedFile } from "./files";
 import { audit } from "./audit";
 import { withTx } from "./tx";
+import { OFFER_IS_LIVE } from "./storefront";
 
 export type PartnerApplication = {
   ownerName: string;
@@ -135,7 +136,7 @@ export async function listPublicStores(): Promise<PublicStore[]> {
        o.title as offer_title, o.percent as offer_percent
      from partners p
      left join store_offers o on o.partner_id = p.id
-       and o.starts_on <= (now() at time zone 'Asia/Riyadh')::date and o.ends_on >= (now() at time zone 'Asia/Riyadh')::date
+       and ${OFFER_IS_LIVE}
      where p.status = 'approved' order by p.trade_name`,
   );
   const url = (id: string | null) => (id ? `/api/v1/media/store/${id}` : null);

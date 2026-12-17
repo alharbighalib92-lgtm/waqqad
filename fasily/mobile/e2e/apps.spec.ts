@@ -247,10 +247,11 @@ test("three separate apps on one server: register, apply, owner approves, store 
   await partner2.getByLabel("عنوان العرض").fill("تخفيضات الصيف");
   await partner2.getByLabel("نسبة الخصم %").fill("20");
   await partner2.getByRole("tab", { name: "الصيفية" }).click();
-  await expect(partner2.getByText("يراه العميل: خصم 20% على الأقمشة الصيفية حتى", { exact: false })).toBeVisible();
+  await expect(partner2.getByText("سيظهر للعميل هكذا: خصم 20% على الأقمشة الصيفية حتى", { exact: false })).toBeVisible();
   await partner2.getByRole("button", { name: "حفظ العرض" }).click();
-  await expect(partner2.getByText("حُفظ العرض.")).toBeVisible();
-  await partner2.getByText("حُفظ العرض.").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(partner2.getByText("حُفظ العرض ويظهر للعملاء الآن.")).toBeVisible();
+  await expect(partner2.getByText("يظهر للعملاء", { exact: true })).toBeVisible();
+  await partner2.getByText("حُفظ العرض ويظهر للعملاء الآن.").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await snap(partner2, "p10-offer", 600);
 
   // 7. The customer sees the store, its visible fabric with the full price, and the options with extras.

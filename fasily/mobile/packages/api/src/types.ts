@@ -46,6 +46,8 @@ export type PublicStorePage = {
 export type MediaKind = "banner" | "logo" | "gallery";
 export type StoreMedia = { id: string; kind: MediaKind; url: string };
 export type StoreProfile = { contactPhone: string | null; whatsapp: string | null; district: string | null; hours: string | null };
-export type StoreOffer = { title: string; percent: number; scope: OfferScope; startsOn: string; endsOn: string };
+/** scheduled: starts later; unseen: within its dates but no visible fabric falls under it; live: customers see it; ended: past. */
+export type OfferState = "scheduled" | "unseen" | "live" | "ended";
+export type StoreOffer = { title: string; percent: number; scope: OfferScope; startsOn: string; endsOn: string; state: OfferState };
 export type StoreOfferInput = { title: string; percent: string; scope: OfferScope; startsOn: string; endsOn: string };
 export type StoreFront = { profile: StoreProfile; media: StoreMedia[]; offer: StoreOffer | null };

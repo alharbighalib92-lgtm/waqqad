@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { pool } from "@/db/client";
 import * as sf from "@/server/storefront";
+import * as cat from "@/server/catalog";
+import { listPublicStores } from "@/server/partners";
 import { resetDb, makeUser } from "../helpers";
 
 let n = 0;
@@ -25,6 +27,17 @@ const fileOf = async (mediaId: string) => {
   const r = await pool.query("select storage_key from store_media where id = $1", [mediaId]);
   return path.join(sf.storeMediaDir(), r.rows[0].storage_key);
 };
+/** An active fabric in the given season; visible to customers only when it has a photo. */
+async function fabric(userId: string, season: cat.Season, photo = true) {
+  const f = await cat.createFabric(userId, { name: "قماش", season, color: "أبيض", material: "قطن", price: "250" });
+  if (!f.ok) throw new Error(f.error);
+  if (photo) {
+    const p = await cat.addFabricPhoto(userId, f.fabric.id, JPEG());
+    if (!p.ok) throw new Error(p.error);
+  }
+  await pool.query("update fabrics set active = true where id = $1", [f.fabric.id]);
+  return f.fabric.id;
+}
 const actions = async () => (await pool.query("select action from audit_logs order by id")).rows.map((x) => x.action);
 
 describe("store front", () => {
@@ -113,6 +126,7 @@ describe("store front", () => {
 
   it("shows the offer to the public only between its dates", async () => {
     const s = await store();
+    await fabric(s.userId, "summer");
     await sf.setOffer(s.userId, offer({ startsOn: day(1), endsOn: day(8) }));
     expect((await sf.publicStorefront(s.storeId))!.offer).toBeNull();
     await sf.setOffer(s.userId, offer());
@@ -139,5 +153,29 @@ describe("store front", () => {
     expect(pub.logoUrl).toMatch(/^\/api\/v1\/media\/store\//);
     expect(pub.gallery).toHaveLength(1);
     expect(pub.contact).toEqual({ phone: "920012345", whatsapp: null, district: null, hours: "يومياً 4 م – 11 م" });
+  });
+
+  it("tells the owner whether the offer is scheduled, unseen (no visible fabric under it), live or ended", async () => {
+    const s = await store();
+    await sf.setOffer(s.userId, offer({ startsOn: day(2), endsOn: day(9) }));
+    expect(await sf.getStorefront(s.userId)).toMatchObject({ ok: true, offer: { state: "scheduled" } });
+    await sf.setOffer(s.userId, offer());
+    expect(await sf.getStorefront(s.userId)).toMatchObject({ ok: true, offer: { state: "unseen" } });
+    await fabric(s.userId, "summer");
+    expect(await sf.getStorefront(s.userId)).toMatchObject({ ok: true, offer: { state: "live" } });
+    await pool.query("update store_offers set starts_on = $2, ends_on = $3 where partner_id = $1", [s.storeId, day(-9), day(-1)]);
+    expect(await sf.getStorefront(s.userId)).toMatchObject({ ok: true, offer: { state: "ended" } });
+  });
+
+  it("shows the offer to customers only when a visible fabric falls under it", async () => {
+    const s = await store();
+    await sf.setOffer(s.userId, offer({ scope: "summer" }));
+    await fabric(s.userId, "winter");
+    await fabric(s.userId, "summer", false);
+    expect((await cat.getPublicStore(s.storeId))!.offer).toBeNull();
+    expect((await listPublicStores()).find((x) => x.id === s.storeId)!.offer).toBeNull();
+    await fabric(s.userId, "summer");
+    expect((await cat.getPublicStore(s.storeId))!.offer).toMatchObject({ percent: 20 });
+    expect((await listPublicStores()).find((x) => x.id === s.storeId)!.offer).toEqual({ title: "تخفيضات الصيف", percent: 20 });
   });
 });

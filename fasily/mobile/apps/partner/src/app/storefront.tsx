@@ -3,12 +3,30 @@ import { Image, Pressable, View } from "react-native";
 import { Redirect } from "expo-router";
 import Animated, { FadeIn, FadeOut, LinearTransition, useReducedMotion } from "react-native-reanimated";
 import { Button, Card, Field, Icon, Notice, Screen, Segmented, T, color, radius } from "@fasily/ui";
-import { api, appendFile, mediaUrl, offerLine, useSession, type OfferScope, type PickedFile, type StoreFront, type StoreMedia, type StoreOfferInput } from "@fasily/api";
+import { api, appendFile, dayText, mediaUrl, offerLine, useSession, type OfferScope, type StoreOffer, type PickedFile, type StoreFront, type StoreMedia, type StoreOfferInput } from "@fasily/api";
 import { maskDate } from "@fasily/applicant";
 import { TopBar } from "../components/TopBar";
 import { pickPhoto, PHOTO_ERROR } from "../photos";
 
-type Msg = { tone: "error" | "success"; text: string } | null;
+/** What the owner is told about a saved offer, computed by the server from Riyadh dates and the visible fabrics. */
+function offerStatus(o: StoreOffer): { badge: string; note: string | null; saved: string } {
+  switch (o.state) {
+    case "live":
+      return { badge: "يظهر للعملاء", note: null, saved: "حُفظ العرض ويظهر للعملاء الآن." };
+    case "scheduled":
+      return { badge: `يبدأ ${dayText(o.startsOn)}`, note: `يظهر للعملاء من ${dayText(o.startsOn)}.`, saved: `حُفظ العرض ويبدأ ${dayText(o.startsOn)}.` };
+    case "unseen":
+      return {
+        badge: "لا يظهر",
+        note: "لا يظهر للعملاء لأن متجرك ليس فيه قماش ظاهر يشمله العرض. أضف قماشاً بصورة وفعّله، أو غيّر «يشمل».",
+        saved: "حُفظ العرض، لكنه لا يظهر للعملاء: لا قماش ظاهر يشمله.",
+      };
+    case "ended":
+      return { badge: "انتهى", note: "انتهى العرض ولا يظهر للعملاء. غيّر التاريخين واحفظ لتشغيله من جديد.", saved: "حُفظ العرض." };
+  }
+}
+
+type Msg = { tone: "error" | "success" | "info"; text: string } | null;
 type Section = "look" | "contact" | "offer";
 const MAX_GALLERY = 8;
 const SCOPES: { value: OfferScope; label: string }[] = [
@@ -104,7 +122,7 @@ export default function Storefront() {
       return say("offer", { tone: "error", text: r.error });
     }
     setFront((f) => (f ? { ...f, offer: r.data.offer } : f));
-    say("offer", { tone: "success", text: "حُفظ العرض." });
+    say("offer", { tone: r.data.offer.state === "unseen" ? "info" : "success", text: offerStatus(r.data.offer).saved });
   };
   const stopOffer = async () => {
     if (!store) return;
@@ -211,11 +229,23 @@ export default function Storefront() {
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <T variant="head" tone={color.paper}>العرض</T>
           {front?.offer ? (
-            <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: color.paper }}>
-              <T variant="small" tone={color.ink}>مفعّل</T>
+            <View
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 3,
+                borderRadius: radius.pill,
+                backgroundColor: front.offer.state === "live" ? color.paper : "transparent",
+                borderWidth: front.offer.state === "live" ? 0 : 1,
+                borderColor: color.chalk,
+              }}
+            >
+              <T variant="small" tone={front.offer.state === "live" ? color.ink : color.paper}>{offerStatus(front.offer).badge}</T>
             </View>
           ) : null}
         </View>
+        {front?.offer && offerStatus(front.offer).note ? (
+          <T variant="small" tone={color.paper}>{offerStatus(front.offer).note}</T>
+        ) : null}
         <T variant="small" tone={color.chalk}>عرض واحد في الوقت نفسه، يظهر للعملاء بين تاريخيه، ويُحسب السعر بعد الخصم تلقائياً.</T>
         <View style={{ backgroundColor: color.paper, borderRadius: 18, padding: 14, gap: 12 }}>
           <Field label="عنوان العرض" value={offer.title} onChangeText={(v) => setOffer((o) => ({ ...o, title: v }))} error={offerErr.title} maxLength={40} placeholder="تخفيضات الصيف" />
@@ -234,7 +264,7 @@ export default function Storefront() {
           </View>
           {pct >= 1 && pct <= 70 && offer.endsOn.length === 10 ? (
             <Animated.View entering={reduced ? undefined : FadeIn} style={{ backgroundColor: color.linen, borderRadius: 12, padding: 12 }}>
-              <T variant="small" tone={color.ink}>يراه العميل: {offerLine({ percent: pct, scope: offer.scope, endsOn: offer.endsOn })}</T>
+              <T variant="small" tone={color.ink}>سيظهر للعميل هكذا: {offerLine({ percent: pct, scope: offer.scope, endsOn: offer.endsOn })}</T>
             </Animated.View>
           ) : null}
           {msg.offer ? <Notice tone={msg.offer.tone}>{msg.offer.text}</Notice> : null}
