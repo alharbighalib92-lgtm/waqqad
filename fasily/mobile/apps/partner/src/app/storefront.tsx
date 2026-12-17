@@ -89,6 +89,8 @@ export default function Storefront() {
       setContactErr(r.errors ?? {});
       return say("contact", { tone: "error", text: r.error });
     }
+    const p = r.data.profile;
+    setContact({ contactPhone: p.contactPhone ?? "", whatsapp: p.whatsapp ?? "", district: p.district ?? "", hours: p.hours ?? "" });
     say("contact", { tone: "success", text: "حُفظت معلومات التواصل." });
   };
   const saveOffer = async () => {

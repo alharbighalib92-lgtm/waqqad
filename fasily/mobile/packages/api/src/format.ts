@@ -27,6 +27,12 @@ export const riyalsText = (halalas: number) => (halalas % 100 ? (halalas / 100).
 export const SEASON_LABEL = { summer: "صيفي", winter: "شتوي", all: "لكل المواسم" } as const;
 export const PART_LABEL = { collar: "الياقة", chest: "الصدر", pocket: "الجيب", sleeve: "الكم" } as const;
 export const OFFER_SCOPE_LABEL = { all: "كل الأقمشة", summer: "الأقمشة الصيفية", winter: "الأقمشة الشتوية" } as const;
-/** "خصم 20% على الأقمشة الصيفية حتى 2026-12-31" */
+const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+/** "2026-12-31" → "31 ديسمبر 2026" (reads correctly inside Arabic text, unlike a dashed date). */
+export function dayText(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ""} ${m[1]}` : iso;
+}
+/** "خصم 20% على الأقمشة الصيفية حتى 31 ديسمبر 2026" */
 export const offerLine = (o: { percent: number; scope: keyof typeof OFFER_SCOPE_LABEL; endsOn: string }) =>
-  `خصم ${o.percent}% على ${OFFER_SCOPE_LABEL[o.scope]} حتى ${o.endsOn}`;
+  `خصم ${o.percent}% على ${OFFER_SCOPE_LABEL[o.scope]} حتى ${dayText(o.endsOn)}`;

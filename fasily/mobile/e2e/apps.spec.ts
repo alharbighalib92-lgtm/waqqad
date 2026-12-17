@@ -6,6 +6,13 @@ import { API, APPS } from "./playwright.config";
 
 const PDF = path.resolve(__dirname, "../../app/tests/e2e/doc.pdf");
 const PHOTOS = [path.resolve(__dirname, "fabric-1.jpg"), path.resolve(__dirname, "fabric-2.jpg")];
+const SHOP = { banner: path.resolve(__dirname, "shop-banner.jpg"), logo: path.resolve(__dirname, "shop-logo.jpg") };
+
+async function choose(page: Page, button: string, file: string) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: button, exact: true }).click();
+  await (await chooser).setFiles(file);
+}
 const TRADE = "خياط الأناقة";
 const at = (app: keyof typeof APPS, p = "/") => `http://localhost:${APPS[app]}${p}`;
 
@@ -74,7 +81,8 @@ test("three separate apps on one server: register, apply, owner approves, store 
   await customer.goto(at("customer"));
   await snap(customer, "c1-home", 3200);
   await customer.goto(at("customer", "/stores"));
-  await expect(customer.getByText("لا توجد متاجر معتمدة بعد")).toBeVisible();
+  // First API call: the dev server compiles the route on demand, which can take longer than the default wait.
+  await expect(customer.getByText("لا توجد متاجر معتمدة بعد")).toBeVisible({ timeout: 30_000 });
   await customer.goto(at("customer", "/account"));
   await snap(customer, "c2-stores-empty");
   await customer.getByRole("tab", { name: "حساب جديد" }).click();
@@ -216,14 +224,53 @@ test("three separate apps on one server: register, apply, owner approves, store 
   await partner2.getByRole("button", { name: /^حفظ الخيارات/ }).click();
   await expect(partner2.getByText("حُفظت خيارات التفصيل.")).toBeVisible();
 
+  // 6b. Store front: banner, logo, a shop photo, contact details and a 20% summer offer.
+  await partner2.getByRole("button", { name: "رجوع" }).click();
+  await partner2.getByRole("button", { name: "واجهة المتجر", exact: true }).click();
+  await choose(partner2, "إضافة بنر", SHOP.banner);
+  await expect(partner2.getByLabel("بنر المتجر")).toBeVisible();
+  await choose(partner2, "إضافة شعار", SHOP.logo);
+  await expect(partner2.getByLabel("شعار المتجر")).toBeVisible();
+  await choose(partner2, "إضافة صورة للمعرض", PHOTOS[1]);
+  await expect(partner2.getByLabel("صورة من المعرض")).toHaveCount(1);
+  await partner2.getByLabel("بنر المتجر").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await snap(partner2, "p9-storefront", 1200);
+  await partner2.getByLabel("رقم التواصل").fill("12345");
+  await partner2.getByRole("button", { name: "حفظ معلومات التواصل" }).click();
+  await expect(partner2.getByText("اكتب رقماً سعودياً", { exact: false })).toBeVisible();
+  await partner2.getByLabel("رقم التواصل").fill("0551234567");
+  await partner2.getByLabel("واتساب").fill("٠٥٥١٢٣٤٥٦٧");
+  await partner2.getByLabel("الحي").fill("حي الملقا");
+  await partner2.getByLabel("ساعات العمل").fill("4 م – 11 م");
+  await partner2.getByRole("button", { name: "حفظ معلومات التواصل" }).click();
+  await expect(partner2.getByText("حُفظت معلومات التواصل.")).toBeVisible();
+  await partner2.getByLabel("عنوان العرض").fill("تخفيضات الصيف");
+  await partner2.getByLabel("نسبة الخصم %").fill("20");
+  await partner2.getByRole("tab", { name: "الصيفية" }).click();
+  await expect(partner2.getByText("يراه العميل: خصم 20% على الأقمشة الصيفية حتى", { exact: false })).toBeVisible();
+  await partner2.getByRole("button", { name: "حفظ العرض" }).click();
+  await expect(partner2.getByText("حُفظ العرض.")).toBeVisible();
+  await partner2.getByText("حُفظ العرض.").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await snap(partner2, "p10-offer", 600);
+
   // 7. The customer sees the store, its visible fabric with the full price, and the options with extras.
   await customer.goto(at("customer", "/stores"));
   await expect(customer.getByText(TRADE)).toBeVisible();
   await expect(customer.getByText("الرياض")).toBeVisible();
-  await snap(customer, "c5-stores-approved");
+  await expect(customer.getByText("خصم 20%")).toBeVisible();
+  await snap(customer, "c5-stores-approved", 1400);
   await customer.getByRole("link", { name: `متجر ${TRADE}` }).click();
   await expect(customer.getByText("ياباني ناعم")).toBeVisible();
+  // The summer offer: 250 becomes 200, with the old price struck through.
+  await expect(customer.getByText("200 ر.س")).toBeVisible();
   await expect(customer.getByText("250 ر.س")).toBeVisible();
+  await expect(customer.getByText("تخفيضات الصيف")).toBeVisible();
+  await expect(customer.getByRole("button", { name: "اتصال" })).toBeVisible();
+  await expect(customer.getByRole("button", { name: "واتساب" })).toBeVisible();
+  await expect(customer.getByText("ساعات العمل: 4 م – 11 م")).toBeVisible();
+  await expect(customer.getByLabel("صورة 1 من المحل")).toBeVisible();
+  await expect(customer.getByText("لا تقييمات بعد", { exact: false })).toBeVisible();
+  await snap(customer, "c5b-store-front", 1600);
   await expect(customer.getByText("صوف إنجليزي")).toHaveCount(0);
   await expect(customer.getByText("مثلث سحاب")).toBeVisible();
   await expect(customer.getByText("إضافة 15 ر.س")).toBeVisible();
@@ -233,15 +280,20 @@ test("three separate apps on one server: register, apply, owner approves, store 
   await customer.getByRole("button", { name: "شتوي" }).click();
   await expect(customer.getByText("لا أقمشة لهذا الموسم")).toBeVisible();
   await customer.getByRole("button", { name: "الكل" }).click();
-  await customer.getByRole("button", { name: "ياباني ناعم، 250 ر.س" }).click();
+  await customer.getByRole("button", { name: "ياباني ناعم، 200 ر.س" }).click();
   await expect(customer.getByText("سعر الثوب مع التفصيل")).toBeVisible();
   await expect(customer.getByRole("button", { name: "الطلب يفتح قريباً" })).toBeDisabled();
-  await snap(customer, "c7-fabric-sheet", 1000);
+  await expect(customer.getByLabel("صورة ياباني ناعم").first()).toBeVisible();
+  await snap(customer, "c7-fabric-sheet", 2200);
   // The public JSON carries only the visible fabric; its photos load without a session and without EXIF.
   const storeId = customer.url().split("/store/")[1];
   const pub = await (await customer.request.get(`${API}/api/v1/stores/${storeId}`)).json();
   expect(pub.fabrics.map((f: { name: string }) => f.name)).toEqual(["ياباني ناعم"]);
   expect(pub.fabrics[0].price).toBe(25000);
+  expect(pub.fabrics[0].salePrice).toBe(20000);
+  expect(pub.store.contact).toEqual({ phone: "0551234567", whatsapp: "0551234567", district: "حي الملقا", hours: "4 م – 11 م" });
+  const banner = await customer.request.get(`${API}${pub.store.bannerUrl}`);
+  expect(banner.status()).toBe(200);
   expect(pub.options.find((o: { code: string }) => o.code === "chest_triangle_zip").extra).toBe(1500);
   const img = await customer.request.get(`${API}${pub.fabrics[0].photos[0].url}`);
   expect(img.status()).toBe(200);

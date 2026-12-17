@@ -27,7 +27,7 @@ export default function Home() {
           onPress={() => router.navigate("/stores")}
           style={({ pressed }) => ({ borderRadius: radius.card, overflow: "hidden", backgroundColor: color.ink, transform: [{ scale: pressed ? 0.985 : 1 }] })}
         >
-          <Image source={require("../../../assets/home-cuff.jpg")} style={{ width: "100%", aspectRatio: 4 / 3 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+          <Image source={require("../../../assets/home-cuff.jpg")} style={{ width: "100%", aspectRatio: 16 / 10 }} resizeMode="cover" accessibilityIgnoresInvertColors />
           <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 20, paddingTop: 48, backgroundColor: "rgba(0,0,0,0.45)", gap: 2 }}>
             <T variant="title" tone={color.paper}>محلات الثياب</T>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

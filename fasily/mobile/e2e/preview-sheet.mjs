@@ -58,6 +58,19 @@ const SHEETS = [
       ["c7-fabric-sheet", "العميل: تفاصيل القماش"],
     ],
   },
+  {
+    file: "sheet-storefront.png",
+    title: "واجهة المتجر والشعار",
+    note: "sa.fasily.partner → sa.fasily.customer",
+    screens: [
+      ["p9-storefront", "التاجر: البنر والشعار والتواصل"],
+      ["p10-offer", "التاجر: العرض"],
+      ["c1-home", "العميل: الرئيسية بالشعار الجديد"],
+      ["c5-stores-approved", "العميل: بطاقة المتجر"],
+      ["c5b-store-front", "العميل: واجهة المتجر"],
+      ["c7-fabric-sheet", "العميل: السعر بعد الخصم"],
+    ],
+  },
 ];
 
 const html = (s) => `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>
