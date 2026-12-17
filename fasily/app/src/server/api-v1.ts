@@ -14,6 +14,8 @@ import { listPublicStores } from "./partners";
 import { applyMufassalFromForm, applyPartnerFromForm, sendApplicantCode } from "./application-forms";
 import { startPasswordLogin, finishPasswordLogin } from "./auth";
 import { DOC_LABELS, getApplicantOverview } from "./applicants";
+import * as catalog from "./catalog";
+import { fromFormFile } from "./files";
 import { handleUpload } from "./applicant-actions-core";
 
 export type ApplicantPortal = "partner" | "mufassal";
@@ -263,4 +265,103 @@ export async function apiApplicantDocuments(req: Request, portal: string): Promi
   if (!fd) return fail(req, 400, "طلب غير صالح.");
   const r = await handleUpload(portal, u.id, fd);
   return "ok" in r && r.ok ? respond(req, { ok: true }) : fail(req, 400, (r as { error: string }).error);
+}
+
+// ---------- store catalogue (partner app, approved stores only) ----------
+
+function catalogFail(req: Request, f: catalog.Fail): Response {
+  return respond(req, f.errors ? { error: f.error, errors: f.errors } : { error: f.error }, f.status);
+}
+
+function fabricInput(b: Record<string, unknown>): catalog.FabricInput {
+  return {
+    name: str(b, "name"),
+    season: str(b, "season") as catalog.Season,
+    color: str(b, "color"),
+    material: str(b, "material"),
+    price: str(b, "price"),
+    active: typeof b.active === "boolean" ? b.active : undefined,
+  };
+}
+
+export async function apiStoreCatalog(req: Request): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const r = await catalog.getCatalogForPartner(u.id);
+  return r.ok ? respond(req, { fabrics: r.fabrics, options: r.options }) : catalogFail(req, r);
+}
+
+export async function apiStoreFabricCreate(req: Request): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const b = await readJson(req);
+  if (!b) return fail(req, 400, "طلب غير صالح.");
+  const r = await catalog.createFabric(u.id, fabricInput(b));
+  return r.ok ? respond(req, { fabric: r.fabric }, 201) : catalogFail(req, r);
+}
+
+export async function apiStoreFabricUpdate(req: Request, fabricId: string): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const b = await readJson(req);
+  if (!b) return fail(req, 400, "طلب غير صالح.");
+  const r = await catalog.updateFabric(u.id, fabricId, fabricInput(b));
+  return r.ok ? respond(req, { fabric: r.fabric }) : catalogFail(req, r);
+}
+
+export async function apiStoreFabricDelete(req: Request, fabricId: string): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const r = await catalog.deleteFabric(u.id, fabricId);
+  return r.ok ? respond(req, { ok: true }) : catalogFail(req, r);
+}
+
+export async function apiStoreFabricPhoto(req: Request, fabricId: string): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const fd = await readForm(req);
+  if (fd === TOO_LARGE) return tooLarge(req);
+  if (!fd) return fail(req, 400, "طلب غير صالح.");
+  const r = await catalog.addFabricPhoto(u.id, fabricId, await fromFormFile(fd.get("file")));
+  return r.ok ? respond(req, { fabric: r.fabric }) : catalogFail(req, r);
+}
+
+export async function apiStoreFabricPhotoDelete(req: Request, fabricId: string, photoId: string): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const r = await catalog.removeFabricPhoto(u.id, fabricId, photoId);
+  return r.ok ? respond(req, { fabric: r.fabric }) : catalogFail(req, r);
+}
+
+export async function apiStoreOptions(req: Request): Promise<Response> {
+  const u = await bearer(req, "partner");
+  if (!u) return unauthorized(req);
+  const b = await readJson(req);
+  if (!b || !Array.isArray(b.options)) return fail(req, 400, "طلب غير صالح.");
+  const list = (b.options as unknown[]).map((o) => {
+    const x = (o ?? {}) as Record<string, unknown>;
+    return { code: typeof x.code === "string" ? x.code : "", extra: typeof x.extra === "string" ? x.extra : String(x.extra ?? "0") };
+  });
+  const r = await catalog.setStoreOptions(u.id, list);
+  return r.ok ? respond(req, { ok: true }) : catalogFail(req, r);
+}
+
+// ---------- public store page ----------
+
+export async function apiPublicStore(req: Request, storeId: string): Promise<Response> {
+  const page = await catalog.getPublicStore(storeId);
+  return page ? respond(req, page) : notFound(req);
+}
+
+/** Fabric photo bytes. Public while the store is approved; a short cache so a suspension takes effect quickly. */
+export async function apiFabricMedia(req: Request, photoId: string): Promise<Response> {
+  const p = await catalog.readFabricPhoto(photoId);
+  if (!p) return notFound(req);
+  const h = new Headers({ "content-type": p.mime, "cache-control": "public, max-age=300", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'" });
+  const o = corsOrigin(req);
+  if (o) {
+    h.set("access-control-allow-origin", o);
+    h.set("vary", "Origin");
+  }
+  return new Response(new Uint8Array(p.bytes), { status: 200, headers: h });
 }
