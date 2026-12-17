@@ -12,3 +12,17 @@ export function formatDate(iso: string, withTime = false): string {
     return d.toISOString().slice(0, 10);
   }
 }
+
+/** 18000 → "180 ر.س", 18050 → "180.50 ر.س". */
+export function formatSar(halalas: number): string {
+  const whole = Math.floor(halalas / 100);
+  const frac = halalas % 100;
+  const n = whole.toLocaleString("en-US");
+  return `${frac ? `${n}.${String(frac).padStart(2, "0")}` : n} ر.س`;
+}
+
+/** Halalas back to the editable riyal text the server accepts. */
+export const riyalsText = (halalas: number) => (halalas % 100 ? (halalas / 100).toFixed(2) : String(halalas / 100));
+
+export const SEASON_LABEL = { summer: "صيفي", winter: "شتوي", all: "لكل المواسم" } as const;
+export const PART_LABEL = { collar: "الياقة", chest: "الصدر", pocket: "الجيب", sleeve: "الكم" } as const;

@@ -1,4 +1,4 @@
-import type { ApiResult, ApplicantAccount, ApplicantPortal, CustomerProfile, Store } from "./types";
+import type { ApiResult, ApplicantAccount, ApplicantPortal, CatalogOption, CustomerProfile, Fabric, FabricInput, PublicStorePage, Store } from "./types";
 
 /** The FASILY server. Set EXPO_PUBLIC_API_URL per build; the default suits a local development server. */
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -28,6 +28,17 @@ type Sent = { ok: true; phone: string; devCode: string | null };
 
 export const api = {
   stores: () => call<{ stores: Store[] }>("stores"),
+  storePage: (id: string) => call<PublicStorePage>(`stores/${encodeURIComponent(id)}`),
+  /** Store catalogue management: partner token, approved stores only. */
+  store: (token: string) => ({
+    catalog: () => call<{ fabrics: Fabric[]; options: CatalogOption[] }>("store/catalog", { token }),
+    createFabric: (f: FabricInput) => call<{ fabric: Fabric }>("store/fabrics", { json: f, token }),
+    updateFabric: (id: string, f: FabricInput) => call<{ fabric: Fabric }>(`store/fabrics/${id}`, { json: f, token }),
+    deleteFabric: (id: string) => call<{ ok: true }>(`store/fabrics/${id}/delete`, { json: {}, token }),
+    addPhoto: (id: string, form: FormData) => call<{ fabric: Fabric }>(`store/fabrics/${id}/photos`, { form, token }),
+    removePhoto: (id: string, photoId: string) => call<{ fabric: Fabric }>(`store/fabrics/${id}/photos/${photoId}/delete`, { json: {}, token }),
+    setOptions: (options: { code: string; extra: string }[]) => call<{ ok: true }>("store/options", { json: { options }, token }),
+  }),
   logout: (token: string) => call<{ ok: true }>("session/logout", { json: {}, token }),
   customer: {
     sendCode: (phone: string, purpose: "register" | "login") => call<Sent>("customer/otp", { json: { phone, purpose } }),
@@ -44,3 +55,6 @@ export const api = {
     upload: (form: FormData, token: string) => call<{ ok: true }>(`${portal}/documents`, { form, token }),
   }),
 };
+
+/** Absolute URL for a server path such as /api/v1/media/fabric/<id>. */
+export const mediaUrl = (path: string) => `${API_URL}${path}`;

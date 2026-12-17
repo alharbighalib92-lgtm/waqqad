@@ -11,3 +11,5 @@ export * from "./Screen";
 export * from "./Brand";
 export * from "./Icon";
 export * from "./Segmented";
+export * from "./OptionIcon";
+export * from "./Chip";
