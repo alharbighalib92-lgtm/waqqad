@@ -9,3 +9,5 @@ export * from "./StatusBadge";
 export * from "./Seam";
 export * from "./Screen";
 export * from "./Brand";
+export * from "./Icon";
+export * from "./Segmented";
