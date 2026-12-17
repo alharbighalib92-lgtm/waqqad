@@ -1,4 +1,5 @@
 import { BANKS, CITIES } from "@fasily/api";
+import { StoreTools } from "./components/StoreTools";
 import type { ApplicantAppConfig } from "@fasily/applicant";
 
 /** The store-owner app. Fields and names match the server's store application exactly. */
@@ -11,6 +12,7 @@ export const config: ApplicantAppConfig = {
   welcomeTitle: "متجرك للتفصيل،\nأمام عملاء يبحثون عنه.",
   welcomeBody: "سجّل متجرك، وبعد اعتماده يظهر للعملاء ويستقبل طلبات التفصيل.",
   promises: ["نراجع السجل التجاري والآيبان قبل ظهور أي متجر.", "مستنداتك في تخزين خاص لا يطّلع عليه إلا فريق التحقق.", "تتابع حالة طلبك وكل ملاحظة عليه من هنا."],
+  approvedPanel: StoreTools,
   applyLabel: "سجّل متجرك",
   submitLabel: "إرسال الطلب للمراجعة",
   steps: [

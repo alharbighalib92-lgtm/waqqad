@@ -35,6 +35,14 @@
           "supportsRTL": true,
           "forcesRTL": true
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "يحتاج «فَصْلِي للتجار» إلى صورك لإضافة صور الأقمشة.",
+          "cameraPermission": "يحتاج «فَصْلِي للتجار» إلى الكاميرا لتصوير الأقمشة.",
+          "microphonePermission": false
+        }
       ]
     ],
     "scheme": "fasilypartner",

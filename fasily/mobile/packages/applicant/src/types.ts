@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import type { ApplicantPortal } from "@fasily/api";
 import type { IconName } from "@fasily/ui";
 
@@ -25,4 +26,6 @@ export type ApplicantAppConfig = {
   applyLabel: string;
   submitLabel: string;
   steps: StepDef[];
+  /** Shown on the status screen once the account is approved (the partner app's store tools). */
+  approvedPanel?: ComponentType;
 };

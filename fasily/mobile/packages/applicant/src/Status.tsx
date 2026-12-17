@@ -112,6 +112,8 @@ export function Status({ config }: { config: ApplicantAppConfig }) {
             ) : null}
           </Animated.View>
 
+          {a.status === "approved" && config.approvedPanel ? <config.approvedPanel /> : null}
+
           {a.canUpload ? <Upload account={a} token={token!} portal={config.portal} onDone={load} /> : null}
 
           <Animated.View entering={FadeIn.delay(150)} style={{ gap: 14 }}>
