@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Image, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Button, Icon, Notice, T, color, radius } from "@fasily/ui";
-import { api, type Store } from "@fasily/api";
+import { api, mediaUrl, type Store } from "@fasily/api";
 
 function Skeleton() {
   const o = useSharedValue(0.45);
@@ -66,21 +66,37 @@ export default function Stores() {
               accessibilityRole="link"
               accessibilityLabel={`متجر ${s.tradeName}`}
               onPress={() => router.push(`/store/${s.id}`)}
-              style={({ pressed }) => ({ borderRadius: radius.card, borderWidth: 1, borderColor: pressed ? color.ink : color.seam, padding: 20, gap: 6, transform: [{ scale: pressed ? 0.985 : 1 }] })}
+              style={({ pressed }) => ({ borderRadius: radius.card, borderWidth: 1, borderColor: pressed ? color.ink : color.seam, overflow: "hidden", transform: [{ scale: pressed ? 0.985 : 1 }] })}
              >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: color.ink, alignItems: "center", justifyContent: "center" }}>
-                  <T tone={color.paper} style={{ fontSize: 18, lineHeight: 26 }}>{s.tradeName.trim().charAt(0)}</T>
+              {s.bannerUrl ? (
+                <View style={{ aspectRatio: 16 / 7, backgroundColor: color.linen }}>
+                  <Image source={{ uri: mediaUrl(s.bannerUrl) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" />
                 </View>
-                <View style={{ flex: 1 }}>
-                  <T variant="head">{s.tradeName}</T>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Icon name="pin" size={15} tone={color.thread} />
-                    <T variant="small">{s.city}</T>
+              ) : null}
+              {s.offer ? (
+                <View style={{ position: "absolute", top: 12, left: 12, paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: color.ink }}>
+                  <T variant="label" tone={color.paper}>خصم {s.offer.percent}%</T>
+                </View>
+              ) : null}
+              <View style={{ padding: 18, gap: 6 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: color.ink, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: s.logoUrl ? 1 : 0, borderColor: color.seam }}>
+                    {s.logoUrl ? (
+                      <Image source={{ uri: mediaUrl(s.logoUrl) }} style={{ width: 48, height: 48 }} accessibilityLabel={`شعار ${s.tradeName}`} />
+                    ) : (
+                      <T tone={color.paper} style={{ fontSize: 18, lineHeight: 26 }}>{s.tradeName.trim().charAt(0)}</T>
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <T variant="head">{s.tradeName}</T>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                      <Icon name="pin" size={15} tone={color.thread} />
+                      <T variant="small">{s.city}</T>
+                    </View>
                   </View>
                 </View>
+                {s.description ? <T tone={color.thread} numberOfLines={2}>{s.description}</T> : null}
               </View>
-              {s.description ? <T tone={color.thread} numberOfLines={3}>{s.description}</T> : null}
              </Pressable>
             </Animated.View>
           ))

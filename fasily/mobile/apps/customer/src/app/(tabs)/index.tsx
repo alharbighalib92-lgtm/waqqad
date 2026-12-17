@@ -1,6 +1,6 @@
-import { Image, View } from "react-native";
+import { Image, Pressable, View } from "react-native";
 import { router } from "expo-router";
-import { Appear, Button, Logo, Screen, SeamTimeline, T, color, radius } from "@fasily/ui";
+import { Appear, Button, Icon, Logo, Screen, SeamTimeline, T, color, radius } from "@fasily/ui";
 import { useSession } from "@fasily/api";
 
 const HOW = [
@@ -21,12 +21,23 @@ export default function Home() {
         <T tone={color.thread}>تصفّح متاجر التفصيل المعتمدة بلا تسجيل. الحساب يلزمك عند الطلب فقط.</T>
       </Appear>
       <Appear order={2}>
-        <View style={{ borderRadius: radius.card, overflow: "hidden", backgroundColor: color.linen }}>
-          <Image source={require("../../../assets/home-cuff.jpg")} style={{ width: "100%", aspectRatio: 720 / 827 }} resizeMode="cover" accessibilityLabel="كمّ ثوب أبيض مفصّل" />
-          <View style={{ position: "absolute", bottom: 14, right: 14, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: color.paper }}>
-            <T variant="small" tone={color.ink}>كبك مفصّل على المقاس</T>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="محلات الثياب"
+          onPress={() => router.navigate("/stores")}
+          style={({ pressed }) => ({ borderRadius: radius.card, overflow: "hidden", backgroundColor: color.ink, transform: [{ scale: pressed ? 0.985 : 1 }] })}
+        >
+          <Image source={require("../../../assets/home-cuff.jpg")} style={{ width: "100%", aspectRatio: 4 / 3 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+          <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: 20, paddingTop: 48, backgroundColor: "rgba(0,0,0,0.45)", gap: 2 }}>
+            <T variant="title" tone={color.paper}>محلات الثياب</T>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <T variant="small" tone={color.seam}>تفصيل ثياب، أقمشة فاخرة</T>
+              <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" }}>
+                <Icon name="scissors" size={20} tone={color.paper} />
+              </View>
+            </View>
           </View>
-        </View>
+        </Pressable>
       </Appear>
       <Appear order={3} style={{ gap: 10 }}>
         <Button label="تصفّح المتاجر" size="lg" block onPress={() => router.navigate("/stores")} />
