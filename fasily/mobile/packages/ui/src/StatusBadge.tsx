@@ -24,7 +24,10 @@ export const STATUS_EXPLAIN: Record<AccountStatus, string> = {
 };
 
 export function StatusBadge({ status, inverse }: { status: AccountStatus; inverse?: boolean }) {
-  const fg = status === "approved" ? color.ok : status === "rejected" || status === "suspended" ? color.alert : inverse ? color.paper : color.ink;
+  // On ink the brand green and red are too dark to read, so the inverse badge uses lighter tints of them.
+  const good = inverse ? color.okOnInk : color.ok;
+  const bad = inverse ? color.alertOnInk : color.alert;
+  const fg = status === "approved" ? good : status === "rejected" || status === "suspended" ? bad : inverse ? color.paper : color.ink;
   return (
     <View accessibilityLabel={`الحالة: ${STATUS_LABEL[status]}`} style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1.5, borderColor: fg, borderRadius: radius.pill, paddingHorizontal: 12, height: 32 }}>
       <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: fg }} />

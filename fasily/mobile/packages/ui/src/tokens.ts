@@ -11,6 +11,8 @@ export const color = {
   alertSoft: "#fbeceb",
   ok: "#1d6b43",
   okSoft: "#e8f3ec",
+  okOnInk: "#7fd1a2",
+  alertOnInk: "#ff8a80",
   inkSoft: "#1c1c1e",
 } as const;
 
