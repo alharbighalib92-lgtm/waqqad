@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { Button, Icon, Notice, T, color, radius } from "@fasily/ui";
@@ -60,7 +61,13 @@ export default function Stores() {
           </Animated.View>
         ) : (
           stores.map((s, i) => (
-            <Animated.View key={s.id} entering={FadeInDown.delay(i * 70).duration(420)} style={{ borderRadius: radius.card, borderWidth: 1, borderColor: color.seam, padding: 20, gap: 6 }}>
+            <Animated.View key={s.id} entering={FadeInDown.delay(i * 70).duration(420)}>
+             <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`متجر ${s.tradeName}`}
+              onPress={() => router.push(`/store/${s.id}`)}
+              style={({ pressed }) => ({ borderRadius: radius.card, borderWidth: 1, borderColor: pressed ? color.ink : color.seam, padding: 20, gap: 6, transform: [{ scale: pressed ? 0.985 : 1 }] })}
+             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: color.ink, alignItems: "center", justifyContent: "center" }}>
                   <T tone={color.paper} style={{ fontSize: 18, lineHeight: 26 }}>{s.tradeName.trim().charAt(0)}</T>
@@ -74,6 +81,7 @@ export default function Stores() {
                 </View>
               </View>
               {s.description ? <T tone={color.thread} numberOfLines={3}>{s.description}</T> : null}
+             </Pressable>
             </Animated.View>
           ))
         )}

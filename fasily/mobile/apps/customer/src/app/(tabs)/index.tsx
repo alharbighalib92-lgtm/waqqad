@@ -1,6 +1,6 @@
-import { View } from "react-native";
+import { Image, View } from "react-native";
 import { router } from "expo-router";
-import { Appear, Button, Logo, Screen, SeamTimeline, T, ThobeMark, color } from "@fasily/ui";
+import { Appear, Button, Logo, Screen, SeamTimeline, T, color, radius } from "@fasily/ui";
 import { useSession } from "@fasily/api";
 
 const HOW = [
@@ -20,7 +20,14 @@ export default function Home() {
         <T variant="display">ثوبك على مقاسك،{"\n"}من أول قياس إلى آخر غرزة.</T>
         <T tone={color.thread}>تصفّح متاجر التفصيل المعتمدة بلا تسجيل. الحساب يلزمك عند الطلب فقط.</T>
       </Appear>
-      <ThobeMark size={190} delay={500} />
+      <Appear order={2}>
+        <View style={{ borderRadius: radius.card, overflow: "hidden", backgroundColor: color.linen }}>
+          <Image source={require("../../../assets/home-cuff.jpg")} style={{ width: "100%", aspectRatio: 720 / 827 }} resizeMode="cover" accessibilityLabel="كمّ ثوب أبيض مفصّل" />
+          <View style={{ position: "absolute", bottom: 14, right: 14, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: color.paper }}>
+            <T variant="small" tone={color.ink}>كبك مفصّل على المقاس</T>
+          </View>
+        </View>
+      </Appear>
       <Appear order={3} style={{ gap: 10 }}>
         <Button label="تصفّح المتاجر" size="lg" block onPress={() => router.navigate("/stores")} />
         {token ? null : <Button label="إنشاء حساب" variant="secondary" size="lg" block onPress={() => router.navigate("/account")} />}
