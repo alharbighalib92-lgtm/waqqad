@@ -13,3 +13,4 @@ export * from "./Icon";
 export * from "./Segmented";
 export * from "./OptionIcon";
 export * from "./Chip";
+export * from "./LogoMark";

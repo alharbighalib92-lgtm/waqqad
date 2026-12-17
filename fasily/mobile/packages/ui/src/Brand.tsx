@@ -4,13 +4,14 @@ import Svg, { Path } from "react-native-svg";
 import Animated, { Easing, useAnimatedProps, useReducedMotion, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { T } from "./Text";
 import { color, font } from "./tokens";
+import { LogoMark } from "./LogoMark";
 
-/** Wordmark: فَصْلِي in Kufi, FASILY spaced beneath, and the app's own line (للتجار، للمفصّل). */
+/** The calligraphic mark with FASILY spaced beside it, and the app's own line (للتجار، للمفصّل). */
 export function Logo({ sub, inverse, size = 30 }: { sub?: string; inverse?: boolean; size?: number }) {
   const fg = inverse ? color.paper : color.ink;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <T style={{ fontFamily: font.display, fontSize: size, lineHeight: size * 1.5 }} tone={fg}>فَصْلِي</T>
+      <LogoMark height={size * 1.9} tone={fg} />
       <View style={{ gap: 0 }}>
         <T variant="caption" tone={inverse ? "rgba(255,255,255,0.6)" : color.thread}>FASILY</T>
         {sub ? <T style={{ fontFamily: font.bodySemi, fontSize: 13, lineHeight: 18 }} tone={fg}>{sub}</T> : null}
