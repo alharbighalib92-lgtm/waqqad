@@ -259,3 +259,47 @@ export const storeOptions = pgTable(
   },
   (t) => [primaryKey({ columns: [t.partnerId, t.optionCode] }), check("store_options_extra_nonneg", sql`${t.extraHalalas} >= 0`)],
 );
+
+/** Store front (Project A): public contact details the store types for display (never the account phone, D6). */
+export const storeProfiles = pgTable("store_profiles", {
+  partnerId: uuid("partner_id").primaryKey().references(() => partners.id),
+  contactPhone: text("contact_phone"),
+  whatsapp: text("whatsapp"),
+  district: text("district"),
+  hours: text("hours"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const storeMediaKind = pgEnum("store_media_kind", ["banner", "logo", "gallery"]);
+
+/** Banner, logo and gallery photos; served by id only while the store is approved. */
+export const storeMedia = pgTable(
+  "store_media",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partnerId: uuid("partner_id").notNull().references(() => partners.id),
+    kind: storeMediaKind("kind").notNull(),
+    storageKey: text("storage_key").notNull(),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("store_media_partner_idx").on(t.partnerId)],
+);
+
+export const offerScope = pgEnum("offer_scope", ["all", "summer", "winter"]);
+
+/** One dated discount per store; public only between its dates (Riyadh time). */
+export const storeOffers = pgTable(
+  "store_offers",
+  {
+    partnerId: uuid("partner_id").primaryKey().references(() => partners.id),
+    title: text("title").notNull(),
+    percent: integer("percent").notNull(),
+    scope: offerScope("scope").notNull(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [check("store_offers_percent_range", sql`${t.percent} between 1 and 70`), check("store_offers_dates", sql`${t.endsOn} >= ${t.startsOn}`)],
+);

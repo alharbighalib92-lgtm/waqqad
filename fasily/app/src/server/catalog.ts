@@ -31,9 +31,9 @@ const PRICE_MIN = 100; // 1 SAR
 const PRICE_MAX = 1_000_000; // 10,000 SAR
 const EXTRA_MAX = 100_000; // 1,000 SAR
 const SEASONS: Season[] = ["summer", "winter", "all"];
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const notFound: Fail = { ok: false, status: 404, error: "غير موجود." };
+export const notFound: Fail = { ok: false, status: 404, error: "غير موجود." };
 
 /** "180", "180.5", "١٨٠٫٥" → halalas; anything else (negatives, 3 decimals, words) → null. */
 export function parseRiyals(input: string): number | null {
@@ -48,14 +48,14 @@ function mediaDir() {
 }
 
 /** The caller's store, only if approved: the catalogue is closed to every other status (D4). */
-async function approvedStore(userId: string): Promise<{ id: string } | Fail> {
+export async function approvedStore(userId: string): Promise<{ id: string } | Fail> {
   const r = await pool.query("select id, status from partners where owner_user_id = $1", [userId]);
   const p = r.rows[0];
   if (!p) return notFound;
   if (p.status !== "approved") return { ok: false, status: 403, error: "يُفتح المتجر بعد اعتماده." };
   return { id: p.id };
 }
-const isFail = (x: unknown): x is Fail => typeof x === "object" && x !== null && (x as Fail).ok === false;
+export const isFail = (x: unknown): x is Fail => typeof x === "object" && x !== null && (x as Fail).ok === false;
 
 async function loadFabrics(where: string, args: unknown[]): Promise<Fabric[]> {
   const f = await pool.query(

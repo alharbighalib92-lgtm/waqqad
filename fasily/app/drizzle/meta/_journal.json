@@ -36,6 +36,13 @@
       "when": 1797504858530,
       "tag": "0004_store_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797508042298,
+      "tag": "0005_storefront",
+      "breakpoints": true
     }
   ]
 }
